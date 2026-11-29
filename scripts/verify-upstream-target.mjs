@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RELEASE_VERSION = /^\d+\.\d+\.\d+$/;
-const RELEASE_TAG = /^v(\d+\.\d+\.\d+)$/;
+const RELEASE_VERSION = /^2\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const RELEASE_TAG = /^v(2\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/;
 
 export const compareVersions = (left, right) => {
   const leftParts = left.split(".").map(Number);
@@ -20,11 +20,11 @@ export const verifyUpstreamTarget = ({
   targetRef,
   targetVersion,
 }) => {
-  if (publish && channel !== "stable") {
+  if (channel !== "stable") {
     throw new Error("Production promotion is allowed only for the stable channel");
   }
 
-  if (channel !== "stable") return { channel, targetVersion, targetRef };
+  if (!RELEASE_VERSION.test(headVersion)) throw new Error("Current version must be a known stable v2 release");
 
   const tagMatch = RELEASE_TAG.exec(targetRef);
   if (!tagMatch || !RELEASE_VERSION.test(targetVersion)) {
@@ -33,7 +33,7 @@ export const verifyUpstreamTarget = ({
   if (tagMatch[1] !== targetVersion) {
     throw new Error(`Release tag ${targetRef} does not match package version ${targetVersion}`);
   }
-  if (headVersion && RELEASE_VERSION.test(headVersion) && compareVersions(targetVersion, headVersion) < 0) {
+  if (compareVersions(targetVersion, headVersion) < 0) {
     throw new Error(`Refusing to promote a downgrade from v${headVersion} to v${targetVersion}`);
   }
 

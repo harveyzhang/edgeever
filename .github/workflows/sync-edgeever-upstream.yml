@@ -1,458 +1,153 @@
-name: Update deployed EdgeEver
+name: Verify and promote upstream
 
-# Keeps a deployment Fork aligned with upstream EdgeEver.
-# Scheduled runs verify a candidate but do not promote it to production.
-# A manual run with publish=true is the explicit promotion approval.
-# Deployment Forks mirror product code while preserving this small updater layer.
-
+# Scheduled runs are read-only. Promotion requires an exact approved release SHA.
+# Cloudflare credentials and deployment hooks are intentionally absent.
 on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
-      channel:
-        description: Update channel for this run (stable = latest formal Release, edge = upstream main)
-        required: true
-        default: stable
-        type: choice
-        options:
-          - stable
-          - edge
       publish:
-        description: Promote the verified stable candidate to Fork main and request Cloudflare deployment
+        description: Promote the verified candidate to Fork main (may trigger connected Builds)
         required: true
         default: false
         type: boolean
+      release_tag:
+        description: Stable v2.X.Y tag (required to publish; blank checks latest)
+        required: false
+        type: string
+      approved_commit:
+        description: Full upstream commit SHA reviewed and approved (required to publish)
+        required: false
+        type: string
+
 permissions:
-  contents: write
-  issues: write
+  contents: read
 
 concurrency:
   group: edgeever-upstream-update
   cancel-in-progress: false
 
 jobs:
-  update:
-    if: github.repository != 'tianma-if/edgeever'
-    name: Sync Fork and trigger deployment
+  resolve:
+    if: github.repository != 'tianma-if/edgeever' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      UPSTREAM_REPOSITORY: tianma-if/edgeever
-      UPDATE_CHANNEL: ${{ inputs.channel || vars.EDGE_EVER_UPDATE_CHANNEL || 'stable' }}
-      # Scheduled checks never publish. Manual promotion must explicitly set publish=true.
-      PUBLISH_TO_MAIN: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
-      FORCE_REDEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
-      PRESERVE_FORK_CHANGES: ${{ vars.EDGE_EVER_PRESERVE_FORK_CHANGES || 'false' }}
-
+    timeout-minutes: 10
+    outputs:
+      base: ${{ steps.candidate.outputs.base }}
+      target: ${{ steps.candidate.outputs.target }}
+      tag: ${{ steps.candidate.outputs.tag }}
+      tree: ${{ steps.candidate.outputs.tree }}
     steps:
-      - name: Checkout deployed repository
-        uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
-
-      - name: Require a GitHub Fork
-        shell: bash
-        run: |
-          set -euo pipefail
-          is_fork="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.fork')"
-          if [ "${is_fork}" != "true" ]; then
-            echo "This deployment repository must be a GitHub Fork of ${UPSTREAM_REPOSITORY}." >&2
-            echo "Create the repository with the EdgeEver Fork flow before enabling upstream updates." >&2
-            exit 1
-          fi
-
-      - name: Resolve upstream version
-        id: upstream
-        shell: bash
-        run: |
-          set -euo pipefail
-          git remote add upstream "https://github.com/${UPSTREAM_REPOSITORY}.git"
-          git fetch upstream main --tags
-
-          case "${UPDATE_CHANNEL}" in
-            stable)
-              target_ref="$(gh api "repos/${UPSTREAM_REPOSITORY}/releases/latest" --jq '.tag_name')"
-              ;;
-            edge)
-              target_ref="upstream/main"
-              ;;
-            *)
-              echo "Unsupported update channel: ${UPDATE_CHANNEL}" >&2
-              exit 1
-              ;;
-          esac
-
-          target_commit="$(git rev-parse "${target_ref}^{commit}")"
-          head_commit="$(git rev-parse HEAD)"
-          target_version="$(git show "${target_commit}:package.json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version",""))' 2>/dev/null || true)"
-          if [ -z "${target_version}" ]; then
-            target_version="unknown"
-          fi
-          head_version="$(python3 -c 'import json; print(json.load(open("package.json")).get("version",""))' 2>/dev/null || true)"
-          if [ -z "${head_version}" ]; then
-            head_version="unknown"
-          fi
-
-          # GitHub blocks GITHUB_TOKEN pushes that add, modify, or remove Actions
-          # workflows. Deployment forks therefore compare and update only the
-          # managed product tree; the small downstream updater layer stays local.
-          content_diff="$(git diff --name-only "${target_commit}" HEAD -- . \
-            ':(exclude).github/workflows/**' \
-            ':(exclude)scripts/prepare-upstream-sync.mjs' \
-            ':(exclude)scripts/upstream-sync-plan.mjs' \
-            ':(exclude)scripts/verify-upstream-target.mjs' || true)"
-          content_matches_target=false
-          if [ -z "${content_diff}" ]; then
-            content_matches_target=true
-          fi
-
-          fork_mode=mirror
-          if [ "${PRESERVE_FORK_CHANGES}" = "true" ]; then
-            fork_mode=customized
-          fi
-
-          head_equals_target=false
-          if [ "${head_commit}" = "${target_commit}" ]; then
-            head_equals_target=true
-          fi
-          head_is_ancestor_of_target=false
-          if git merge-base --is-ancestor HEAD "${target_commit}" 2>/dev/null; then
-            head_is_ancestor_of_target=true
-          fi
-          target_is_ancestor_of_head=false
-          if git merge-base --is-ancestor "${target_commit}" HEAD 2>/dev/null; then
-            target_is_ancestor_of_head=true
-          fi
-
-          planner_path="${RUNNER_TEMP}/upstream-sync-plan.mjs"
-          if git cat-file -e "${target_commit}:scripts/upstream-sync-plan.mjs" 2>/dev/null; then
-            git show "${target_commit}:scripts/upstream-sync-plan.mjs" > "${planner_path}"
-          else
-            cp scripts/upstream-sync-plan.mjs "${planner_path}"
-          fi
-
-          IFS=$'\t' read -r update_required align_mode reason republish_only < <(
-            EDGE_SYNC_CONTENT_MATCHES_TARGET="${content_matches_target}" \
-            EDGE_SYNC_FORCE_REDEPLOY="${FORCE_REDEPLOY}" \
-            EDGE_SYNC_HEAD_EQUALS_TARGET="${head_equals_target}" \
-            EDGE_SYNC_HEAD_IS_ANCESTOR_OF_TARGET="${head_is_ancestor_of_target}" \
-            EDGE_SYNC_PRESERVE_FORK_CHANGES="${PRESERVE_FORK_CHANGES}" \
-            EDGE_SYNC_TARGET_IS_ANCESTOR_OF_HEAD="${target_is_ancestor_of_head}" \
-              node "${planner_path}"
-          )
-          # Releases created before the snapshot updater called this mode reset.
-          # Normalize that legacy plan without executing a history rewrite.
-          if [ "${align_mode}" = "reset" ]; then
-            align_mode=snapshot
-          fi
-
-          UPDATE_CHANNEL="${UPDATE_CHANNEL}" \
-          PUBLISH_TO_MAIN="${PUBLISH_TO_MAIN}" \
-          TARGET_REF="${target_ref}" \
-          TARGET_VERSION="${target_version}" \
-          HEAD_VERSION="${head_version}" \
-            node scripts/verify-upstream-target.mjs
-
-          {
-            echo "target_ref=${target_ref}"
-            echo "target_commit=${target_commit}"
-            echo "target_version=${target_version}"
-            echo "head_commit=${head_commit}"
-            echo "head_version=${head_version}"
-            echo "update_required=${update_required}"
-            echo "align_mode=${align_mode}"
-            echo "reason=${reason}"
-            echo "republish_only=${republish_only}"
-          } >> "${GITHUB_OUTPUT}"
-
-          {
-            echo "### EdgeEver update / EdgeEver 更新"
-            echo ""
-            echo "| Field / 字段 | Value / 值 |"
-            echo "| --- | --- |"
-            echo "| Channel / 更新通道 | \`${UPDATE_CHANNEL}\` |"
-            echo "| Fork mode / Fork 模式 | \`${fork_mode}\` |"
-            echo "| Upstream target / 上游目标 | \`${target_ref}\` (\`${target_commit:0:12}\`, v${target_version}) |"
-            echo "| Fork main before / 更新前 | \`${head_commit:0:12}\` (v${head_version}) |"
-            echo "| Decision / 判定 | \`${reason}\` / align=\`${align_mode}\` / update=\`${update_required}\` / republish=\`${republish_only}\` |"
-            echo ""
-            case "${reason}" in
-              already_on_target)
-                echo "**Already on upstream target.** No git update is needed. This is success for a read-only deployment fork — not a skipped failure."
-                ;;
-              content_matches_target)
-                echo "**Application content already matches upstream target** (history tip may differ). No git update is needed for deployment."
-                ;;
-              behind_target)
-                echo "**Fork is behind upstream.** Applying the target product snapshot while preserving downstream workflows."
-                ;;
-              deploy_mirror_reset)
-                echo "**Deployment mirror differs from upstream.** Replacing managed product files with the selected target while preserving downstream workflows."
-                ;;
-              deploy_mirror_ahead)
-                echo "**Deploy-only fork is ahead of the selected upstream target.** Applying that target's product snapshot while preserving downstream workflows."
-                ;;
-              customized_contains_target)
-                echo "**Opt-in customized fork already contains the upstream target.** Preserving its application changes without another merge."
-                ;;
-              customized_merge)
-                echo "**Opt-in customized fork.** Merging upstream target and leaving production unchanged if verification fails."
-                ;;
-              *)
-                echo "Decision reason: \`${reason}\`."
-                ;;
-            esac
-            if [ "${republish_only}" = "true" ]; then
-              echo ""
-              echo "**Manual redeploy / 手动重新部署：** the Fork is already aligned, so this run will push an empty commit and request a fresh Cloudflare build."
-            fi
-            echo ""
-            echo "Prefer this workflow over GitHub **Sync fork**. Mirror mode owns the managed product tree while preserving the Fork's local updater layer and \`.github/workflows/**\`."
-          } >> "${GITHUB_STEP_SUMMARY}"
-
-          if [ "${republish_only}" = "true" ]; then
-            echo "::notice title=Manual redeploy / 手动重新部署::Fork code is already v${target_version}. This run will push an empty commit and request a fresh Cloudflare build."
-          elif [ "${update_required}" = "true" ]; then
-            echo "::notice title=EdgeEver update / EdgeEver 更新::Fork main v${head_version} will be synchronized to v${target_version}, then a Cloudflare build will be requested."
-          else
-            echo "::notice title=Scheduled check / 定时检查::Fork code is already v${target_version}. No Git push or Cloudflare deployment was requested by this run."
-          fi
-
-          echo "channel=${UPDATE_CHANNEL} target=${target_ref}@${target_commit:0:12} (v${target_version}) head=${head_commit:0:12} (v${head_version}) reason=${reason} align=${align_mode} update=${update_required} republish=${republish_only}"
-
-      - name: Align to upstream
-        if: steps.upstream.outputs.update_required == 'true'
+          persist-credentials: false
+      - name: Resolve and prepare with trusted Fork code
+        id: candidate
         env:
-          TARGET_COMMIT: ${{ steps.upstream.outputs.target_commit }}
-          TARGET_REF: ${{ steps.upstream.outputs.target_ref }}
-          ALIGN_MODE: ${{ steps.upstream.outputs.align_mode }}
-          REASON: ${{ steps.upstream.outputs.reason }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+        run: node scripts/fork-update/gate.mjs resolve
+
+  verify:
+    needs: resolve
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [checks, tests]
+    env:
+      BASE_COMMIT: ${{ needs.resolve.outputs.base }}
+      TARGET_COMMIT: ${{ needs.resolve.outputs.target }}
+      TARGET_TAG: ${{ needs.resolve.outputs.tag }}
+      EXPECTED_TREE: ${{ needs.resolve.outputs.tree }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          # Read the trusted Fork baseline before replacing product files.
+          bun-version-file: package.json
+      - name: Reconstruct the exact candidate with trusted Fork code
+        run: node scripts/fork-update/gate.mjs prepare
+      - name: Install frozen dependencies without write or deployment credentials
+        run: bun install --frozen-lockfile
+      - name: Lint, types, builds and isolated fresh database migrations
+        if: matrix.task == 'checks'
         run: |
-          set -euo pipefail
-          git config user.name "edgeever-updater[bot]"
-          git config user.email "edgeever-updater[bot]@users.noreply.github.com"
-
-          helper_path="${RUNNER_TEMP}/prepare-upstream-sync.mjs"
-          if git cat-file -e "${TARGET_COMMIT}:scripts/prepare-upstream-sync.mjs" 2>/dev/null; then
-            git show "${TARGET_COMMIT}:scripts/prepare-upstream-sync.mjs" > "${helper_path}"
-          else
-            cp scripts/prepare-upstream-sync.mjs "${helper_path}"
-          fi
-
-          EDGE_SYNC_ALIGN_MODE="${ALIGN_MODE}" \
-          EDGE_SYNC_BASE_COMMIT="HEAD" \
-          EDGE_SYNC_TARGET_COMMIT="${TARGET_COMMIT}" \
-            node "${helper_path}" prepare
-          echo "Prepared ${ALIGN_MODE} update from ${TARGET_REF} (${TARGET_COMMIT:0:12}) because ${REASON}."
-
-      - name: Set up Bun for candidate verification
-        if: steps.upstream.outputs.update_required == 'true'
-        uses: oven-sh/setup-bun@v2
-
-      - name: Verify upstream candidate
-        id: verify_candidate
-        if: steps.upstream.outputs.update_required == 'true'
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3; do
-            if bun install --frozen-lockfile; then
-              break
-            fi
-            if [[ "$attempt" = "3" ]]; then
-              exit 1
-            fi
-            sleep "$((15 * attempt))"
-          done
-          bun run db:migrate:local
-          bun run test
+          bun run lint
           bun run typecheck
-          bun run build
+          bun run typecheck:mobile
+          bun run build:web
+          bun run build:worker
+          bun run db:migrate:local
+      - name: Complete regression suite (also runs for unchanged versions)
+        if: matrix.task == 'tests'
+        run: bun run test
 
+  publish:
+    needs: [resolve, verify]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_COMMIT: ${{ needs.resolve.outputs.base }}
+      TARGET_COMMIT: ${{ needs.resolve.outputs.target }}
+      TARGET_TAG: ${{ needs.resolve.outputs.tag }}
+      EXPECTED_TREE: ${{ needs.resolve.outputs.tree }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reconstruct without executing candidate scripts or downloading test artifacts
+        run: node scripts/fork-update/gate.mjs prepare
+      - name: Publish only if main and the verified tree are unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: edgeever-updater[bot]
+          GIT_AUTHOR_EMAIL: edgeever-updater[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: edgeever-updater[bot]
+          GIT_COMMITTER_EMAIL: edgeever-updater[bot]@users.noreply.github.com
+        run: |
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          node scripts/fork-update/gate.mjs publish
+
+  report:
+    needs: [resolve, verify, publish]
+    if: always() && github.repository != 'tianma-if/edgeever' && github.ref == 'refs/heads/main'
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report actual gate results
+        env:
+          RESOLVE_RESULT: ${{ needs.resolve.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+        run: |
           {
-            echo ""
-            echo "### Candidate verification / 候选版本验证"
-            echo ""
-            echo "The selected upstream candidate passed local migration, test, typecheck, and build checks."
-            echo "Promotion remains ${PUBLISH_TO_MAIN}; scheduled runs leave production unchanged."
-          } >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Publish update
-        id: publish
-        if: (steps.upstream.outputs.update_required == 'true' || steps.upstream.outputs.republish_only == 'true') && env.PUBLISH_TO_MAIN == 'true'
-        env:
-          TARGET_REF: ${{ steps.upstream.outputs.target_ref }}
-          TARGET_COMMIT: ${{ steps.upstream.outputs.target_commit }}
-          UPDATE_REQUIRED: ${{ steps.upstream.outputs.update_required }}
-          REPUBLISH_ONLY: ${{ steps.upstream.outputs.republish_only }}
-          ALIGN_MODE: ${{ steps.upstream.outputs.align_mode }}
-          REASON: ${{ steps.upstream.outputs.reason }}
-        run: |
-          set -euo pipefail
-          git config user.name "edgeever-updater[bot]"
-          git config user.email "edgeever-updater[bot]@users.noreply.github.com"
-
-          if [ "${REPUBLISH_ONLY}" = "true" ] && [ "${UPDATE_REQUIRED}" != "true" ]; then
-            git commit --allow-empty -m "chore: retrigger EdgeEver deployment for ${TARGET_REF}"
-            git push origin HEAD:main
-            echo "mode=empty_commit" >> "${GITHUB_OUTPUT}"
-            echo "Pushed empty commit to retrigger Cloudflare Workers Builds."
-            exit 0
-          fi
-
-          git commit \
-            -m "chore: update EdgeEver from ${TARGET_REF}" \
-            -m "EdgeEver-Upstream-Commit: ${TARGET_COMMIT}"
-
-          if ! git diff --quiet HEAD^ HEAD -- \
-            .github/workflows \
-            scripts/prepare-upstream-sync.mjs \
-            scripts/upstream-sync-plan.mjs \
-            scripts/verify-upstream-target.mjs; then
-            echo "Refusing to publish an update that changes the downstream updater layer." >&2
-            exit 1
-          fi
-
-          if [ "${ALIGN_MODE}" = "snapshot" ] && \
-             ! git diff --quiet "${TARGET_COMMIT}" HEAD -- . \
-               ':(exclude).github/workflows/**' \
-               ':(exclude)scripts/prepare-upstream-sync.mjs' \
-               ':(exclude)scripts/upstream-sync-plan.mjs' \
-               ':(exclude)scripts/verify-upstream-target.mjs'; then
-            echo "Prepared product tree does not match ${TARGET_REF}." >&2
-            exit 1
-          fi
-
-          git push origin HEAD:main
-          echo "mode=${ALIGN_MODE}_commit" >> "${GITHUB_OUTPUT}"
-          echo "Published ${ALIGN_MODE} update for ${TARGET_REF} without changing downstream workflows."
-
-      - name: Request Cloudflare deployment
-        id: deploy
-        if: steps.publish.outcome == 'success'
-        env:
-          DEPLOY_HOOK_URL: ${{ secrets.EDGE_EVER_CLOUDFLARE_DEPLOY_HOOK_URL }}
-        run: |
-          set -euo pipefail
-          if [ -z "${DEPLOY_HOOK_URL:-}" ]; then
-            echo "No EDGE_EVER_CLOUDFLARE_DEPLOY_HOOK_URL secret — relying on Cloudflare Git integration for main pushes."
-            echo "Optional: add a Workers/Pages Deploy Hook secret if pushes do not start builds." >> "${GITHUB_STEP_SUMMARY}"
-            echo "method=git_push" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
-          curl -fsS -X POST "${DEPLOY_HOOK_URL}" >/dev/null
-          echo "Triggered Cloudflare Deploy Hook."
-          echo "method=git_push_and_deploy_hook" >> "${GITHUB_OUTPUT}"
-          echo "" >> "${GITHUB_STEP_SUMMARY}"
-          echo "Triggered optional Cloudflare Deploy Hook after publish." >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Report result / 输出结果
-        if: always() && steps.upstream.outcome == 'success'
-        env:
-          TARGET_REF: ${{ steps.upstream.outputs.target_ref }}
-          TARGET_COMMIT: ${{ steps.upstream.outputs.target_commit }}
-          TARGET_VERSION: ${{ steps.upstream.outputs.target_version }}
-          UPDATE_REQUIRED: ${{ steps.upstream.outputs.update_required }}
-          REPUBLISH_ONLY: ${{ steps.upstream.outputs.republish_only }}
-          REASON: ${{ steps.upstream.outputs.reason }}
-          ALIGN_MODE: ${{ steps.upstream.outputs.align_mode }}
-          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
-          PUBLISH_MODE: ${{ steps.publish.outputs.mode }}
-          DEPLOY_TRIGGER_OUTCOME: ${{ steps.deploy.outcome }}
-          DEPLOY_TRIGGER_METHOD: ${{ steps.deploy.outputs.method }}
-          CANDIDATE_VERIFY_OUTCOME: ${{ steps.verify_candidate.outcome }}
-          PUBLISH_TO_MAIN: ${{ env.PUBLISH_TO_MAIN }}
-        run: |
-          set -euo pipefail
-          final_commit="$(git rev-parse HEAD)"
-          git_result="Not requested / 未请求"
-          deploy_result="Not requested / 未请求"
-          live_result="Not changed by this run / 本次运行未改变线上部署"
-          live_status="unchanged"
-          notice_level="notice"
-          notice_title="Scheduled check / 定时检查"
-          notice_body="Fork code is already v${TARGET_VERSION}. No Git push or Cloudflare deployment was requested."
-
-          if [ "${UPDATE_REQUIRED}" = "true" ] || [ "${REPUBLISH_ONLY}" = "true" ]; then
-            live_result="Not verified by this workflow / 本工作流未验证"
-            live_status="not_verified"
-            if [ "${CANDIDATE_VERIFY_OUTCOME}" != "success" ] && [ "${UPDATE_REQUIRED}" = "true" ]; then
-              git_result="Candidate verification failed (\`${CANDIDATE_VERIFY_OUTCOME}\`) / 候选验证失败"
-              deploy_result="Not requested because candidate verification failed / 因候选验证失败未请求部署"
-              notice_level="error"
-              notice_title="Candidate verification failed / 候选验证失败"
-              notice_body="The selected upstream candidate was not published and production was left unchanged."
-            elif [ "${PUBLISH_TO_MAIN}" != "true" ]; then
-              git_result="Candidate verified; promotion not approved / 候选已验证，未批准发布"
-              deploy_result="Not requested; run workflow_dispatch with publish=true / 未请求部署"
-              notice_title="Candidate verified / 候选验证通过"
-              notice_body="Fork main was not changed. Run this workflow manually with publish=true to promote the verified stable candidate."
-            elif [ "${PUBLISH_OUTCOME}" != "success" ]; then
-              git_result="Failed (\`${PUBLISH_OUTCOME}\`) / 失败"
-              deploy_result="Not requested because Git publish failed / 因 Git 发布失败而未请求"
-              notice_level="error"
-              notice_title="Git publish failed / Git 发布失败"
-              notice_body="The Fork could not publish v${TARGET_VERSION}; no Cloudflare deployment was requested."
-            else
-              case "${PUBLISH_MODE}" in
-                empty_commit)
-                  git_result="Redeploy commit pushed / 已推送重部署 commit"
-                  ;;
-                *)
-                  git_result="Version update pushed (\`${ALIGN_MODE}\`) / 已推送版本更新"
-                  ;;
-              esac
-
-              if [ "${DEPLOY_TRIGGER_OUTCOME}" = "success" ]; then
-                case "${DEPLOY_TRIGGER_METHOD}" in
-                  git_push_and_deploy_hook)
-                    deploy_result="Requested by Git push and Deploy Hook / 已通过 Git push 和 Deploy Hook 请求"
-                    ;;
-                  *)
-                    deploy_result="Requested by Git push / 已通过 Git push 请求"
-                    ;;
-                esac
-                notice_title="Deployment requested / 已请求部署"
-                notice_body="Fork main is ${final_commit:0:12} (v${TARGET_VERSION}). Confirm Cloudflare Deployments builds this commit; the live version is not verified here."
-              else
-                deploy_result="Trigger failed (\`${DEPLOY_TRIGGER_OUTCOME}\`) / 触发失败"
-                notice_level="error"
-                notice_title="Deployment trigger failed / 部署触发失败"
-                notice_body="Fork main is ${final_commit:0:12} (v${TARGET_VERSION}), but the Cloudflare deployment request failed."
-              fi
-            fi
-          fi
-
-          {
-            echo ""
-            echo "### Result / 结果"
-            echo ""
-            echo "| Field / 字段 | Value / 值 |"
+            echo "| Stage | Result |"
             echo "| --- | --- |"
-            echo "| Target version / 目标版本 | \`${TARGET_REF}\` / v${TARGET_VERSION} |"
-            echo "| Final main / 最终 main | \`${final_commit:0:12}\` |"
-            echo "| Git publish / Git 发布 | ${git_result} |"
-            echo "| Deployment trigger / 部署触发 | ${deploy_result} |"
-            echo "| Live deployment / 线上部署 | ${live_result} |"
-            echo ""
-            echo "When a deployment was requested, confirm Cloudflare **Deployments** builds commit \`${final_commit:0:12}\`. / 若已请求部署，请在 Cloudflare **Deployments** 中确认构建 commit 为 \`${final_commit:0:12}\`。"
-          } >> "${GITHUB_STEP_SUMMARY}"
-          echo "::${notice_level} title=${notice_title}::${notice_body}"
-          echo "result target=v${TARGET_VERSION} final=${final_commit:0:12} publish_approved=${PUBLISH_TO_MAIN} git_publish=${PUBLISH_OUTCOME} publish_mode=${PUBLISH_MODE:-none} deploy_trigger=${DEPLOY_TRIGGER_OUTCOME} deploy_method=${DEPLOY_TRIGGER_METHOD:-none} live=${live_status}"
-
-      - name: Report an update failure
-        if: failure()
-        continue-on-error: true
-        env:
-          TARGET_REF: ${{ steps.upstream.outputs.target_ref || 'unknown' }}
-        run: |
-          set -euo pipefail
-          title="EdgeEver automatic update requires attention"
-          existing="$(gh issue list --state open --search "${title} in:title" --json number --jq '.[0].number // empty')"
-          if [ -z "${existing}" ]; then
-            gh issue create \
-              --title "${title}" \
-              --body "The daily update from \`${UPSTREAM_REPOSITORY}\` (${TARGET_REF}) could not be aligned or verified. The current production deployment was left unchanged. Open the failed **Update deployed EdgeEver** workflow run for details (see the job summary for channel/target/reason), then retry it manually after resolving the problem."
-          fi
+            echo "| Resolve | $RESOLVE_RESULT |"
+            echo "| Verify | $VERIFY_RESULT |"
+            echo "| Publish to Fork | $PUBLISH_RESULT |"
+            echo "| Live production | Not deployed or verified by this workflow |"
+          } >> "$GITHUB_STEP_SUMMARY"

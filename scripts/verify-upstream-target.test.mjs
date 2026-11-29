@@ -47,4 +47,20 @@ describe("upstream target promotion policy", () => {
     expect(compareVersions("2.10.0", "2.9.0")).toBeGreaterThan(0);
     expect(compareVersions("2.34.0", "2.34.0")).toBe(0);
   });
+
+  for (const changes of [
+    { headVersion: "unknown" },
+    { headVersion: "" },
+    { targetRef: "v3.0.0", targetVersion: "3.0.0" },
+    { targetRef: "v2.034.1", targetVersion: "2.034.1" },
+    { channel: "edge" },
+    { channel: "typo" },
+  ]) {
+    test(`fails closed for invalid release policy ${JSON.stringify(changes)}`, () => {
+      expect(() => verifyUpstreamTarget({
+        channel: "stable", headVersion: "2.33.0", publish: false,
+        targetRef: "v2.34.1", targetVersion: "2.34.1", ...changes,
+      })).toThrow();
+    });
+  }
 });
