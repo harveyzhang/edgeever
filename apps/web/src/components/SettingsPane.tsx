@@ -29,7 +29,6 @@ import type { NoteProsePatch, ResolvedNoteProse } from "@edgeever/shared";
 import { BETA_BADGE_CLASSNAME, WORKSPACE_PAGE_TITLE_CLASSNAME } from "@/lib/workspace-ui";
 import { cn } from "@/lib/utils";
 import type { NoteImportController } from "@/lib/note-import/controller";
-import { AuthorXSettingsLink } from "./settings/AuthorXSettingsLink";
 import { FeedbackLink } from "./settings/FeedbackLink";
 import { PreferenceCard } from "./settings/PreferenceCard";
 import { ThemeToggle } from "./ThemeToggle";
@@ -262,9 +261,8 @@ export const SettingsPane = ({
               onNoteProseChange={onNoteProseChange}
             />
             {key === "general" ? (
-              <div className="hidden divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-card lg:block">
+              <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-card lg:block">
                 <FeedbackLink />
-                <AuthorXSettingsLink />
               </div>
             ) : null}
           </div>
@@ -491,9 +489,8 @@ export const SettingsPane = ({
                   );
                 })}
               </div>
-              <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-card">
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-card">
                 <FeedbackLink />
-                <AuthorXSettingsLink />
               </div>
             </div>
           ) : (

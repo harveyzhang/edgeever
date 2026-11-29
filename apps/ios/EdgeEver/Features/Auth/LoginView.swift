@@ -19,6 +19,8 @@ struct LoginView: View {
     @State private var mfaError: String?
     @State private var mfaSubmitting = false
 
+    private let submitFill = Color(hex: 0x047857)
+
     private var canSubmit: Bool {
         !baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -150,7 +152,7 @@ struct LoginView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
                         .foregroundStyle(.white)
-                        .background(canSubmit ? AppTheme.signInAction : AppTheme.disabledFill)
+                        .background(canSubmit ? submitFill : AppTheme.disabledFill)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -236,7 +238,7 @@ struct LoginView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
                 .foregroundStyle(.white)
-                .background(canSubmitMfa ? AppTheme.signInAction : AppTheme.disabledFill)
+                .background(canSubmitMfa ? submitFill : AppTheme.disabledFill)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -346,11 +348,11 @@ struct LoginView: View {
             .foregroundStyle(AppTheme.title)
             .padding(.horizontal, 14)
             .frame(height: 48)
-            .background(AppTheme.inputFill)
+            .background(AppTheme.card)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(AppTheme.inputBorder, lineWidth: 1)
+                    .stroke(AppTheme.border, lineWidth: 1)
             )
         }
     }

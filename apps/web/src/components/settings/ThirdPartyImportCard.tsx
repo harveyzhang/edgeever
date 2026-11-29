@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { NoteImportController } from "@/lib/note-import/controller";
 import { getImportSources } from "./import-sources";
-import { WeChatImportSetup } from "./WeChatImportSetup";
 import {
   SETTINGS_CARD_HEADER_CLASSNAME,
   SETTINGS_CARD_ICON_CLASSNAME,
@@ -16,7 +15,6 @@ export const ThirdPartyImportCard = ({ controller, defaultNotebookId }: { contro
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const running = state.phase === "running" || state.phase === "scanning";
   const importSources = Object.values(getImportSources(i18n.resolvedLanguage));
-  const { wechatShareExtensionStatus, openWeChatShareSettings } = window.edgeeverDesktop ?? {};
 
   return (
     <Card className="w-full min-w-0 shadow-none">
@@ -79,9 +77,6 @@ export const ThirdPartyImportCard = ({ controller, defaultNotebookId }: { contro
             </button>
           ))}
         </div>
-        {wechatShareExtensionStatus && openWeChatShareSettings && (
-          <WeChatImportSetup checkStatus={wechatShareExtensionStatus} openSettings={openWeChatShareSettings} />
-        )}
       </CardContent>
     </Card>
   );
