@@ -1,9 +1,9 @@
 name: Update deployed EdgeEver
 
 # Keeps a deployment Fork aligned with upstream EdgeEver.
-# Deployment Forks mirror product code by default while preserving a small
-# updater layer so GITHUB_TOKEN never needs permission to rewrite Actions.
-# The rare customized Fork must explicitly opt in to merge preservation.
+# Scheduled runs verify a candidate but do not promote it to production.
+# A manual run with publish=true is the explicit promotion approval.
+# Deployment Forks mirror product code while preserving this small updater layer.
 
 on:
   schedule:
@@ -18,6 +18,11 @@ on:
         options:
           - stable
           - edge
+      publish:
+        description: Promote the verified stable candidate to Fork main and request Cloudflare deployment
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: write
   issues: write
@@ -36,9 +41,9 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       UPSTREAM_REPOSITORY: tianma-if/edgeever
       UPDATE_CHANNEL: ${{ inputs.channel || vars.EDGE_EVER_UPDATE_CHANNEL || 'stable' }}
-      # A manual run is an explicit request to publish the selected version.
-      # Scheduled checks remain no-op when the Fork is already aligned.
-      FORCE_REDEPLOY: ${{ github.event_name == 'workflow_dispatch' }}
+      # Scheduled checks never publish. Manual promotion must explicitly set publish=true.
+      PUBLISH_TO_MAIN: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+      FORCE_REDEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
       PRESERVE_FORK_CHANGES: ${{ vars.EDGE_EVER_PRESERVE_FORK_CHANGES || 'false' }}
 
     steps:
@@ -97,7 +102,8 @@ jobs:
           content_diff="$(git diff --name-only "${target_commit}" HEAD -- . \
             ':(exclude).github/workflows/**' \
             ':(exclude)scripts/prepare-upstream-sync.mjs' \
-            ':(exclude)scripts/upstream-sync-plan.mjs' || true)"
+            ':(exclude)scripts/upstream-sync-plan.mjs' \
+            ':(exclude)scripts/verify-upstream-target.mjs' || true)"
           content_matches_target=false
           if [ -z "${content_diff}" ]; then
             content_matches_target=true
@@ -142,6 +148,13 @@ jobs:
           if [ "${align_mode}" = "reset" ]; then
             align_mode=snapshot
           fi
+
+          UPDATE_CHANNEL="${UPDATE_CHANNEL}" \
+          PUBLISH_TO_MAIN="${PUBLISH_TO_MAIN}" \
+          TARGET_REF="${target_ref}" \
+          TARGET_VERSION="${target_version}" \
+          HEAD_VERSION="${head_version}" \
+            node scripts/verify-upstream-target.mjs
 
           {
             echo "target_ref=${target_ref}"
@@ -235,12 +248,13 @@ jobs:
             node "${helper_path}" prepare
           echo "Prepared ${ALIGN_MODE} update from ${TARGET_REF} (${TARGET_COMMIT:0:12}) because ${REASON}."
 
-      - name: Set up Bun
-        if: steps.upstream.outputs.align_mode == 'merge'
+      - name: Set up Bun for candidate verification
+        if: steps.upstream.outputs.update_required == 'true'
         uses: oven-sh/setup-bun@v2
 
-      - name: Verify customized merge
-        if: steps.upstream.outputs.align_mode == 'merge'
+      - name: Verify upstream candidate
+        id: verify_candidate
+        if: steps.upstream.outputs.update_required == 'true'
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
@@ -257,9 +271,17 @@ jobs:
           bun run typecheck
           bun run build
 
+          {
+            echo ""
+            echo "### Candidate verification / 候选版本验证"
+            echo ""
+            echo "The selected upstream candidate passed local migration, test, typecheck, and build checks."
+            echo "Promotion remains ${PUBLISH_TO_MAIN}; scheduled runs leave production unchanged."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
       - name: Publish update
         id: publish
-        if: steps.upstream.outputs.update_required == 'true' || steps.upstream.outputs.republish_only == 'true'
+        if: (steps.upstream.outputs.update_required == 'true' || steps.upstream.outputs.republish_only == 'true') && env.PUBLISH_TO_MAIN == 'true'
         env:
           TARGET_REF: ${{ steps.upstream.outputs.target_ref }}
           TARGET_COMMIT: ${{ steps.upstream.outputs.target_commit }}
@@ -287,7 +309,8 @@ jobs:
           if ! git diff --quiet HEAD^ HEAD -- \
             .github/workflows \
             scripts/prepare-upstream-sync.mjs \
-            scripts/upstream-sync-plan.mjs; then
+            scripts/upstream-sync-plan.mjs \
+            scripts/verify-upstream-target.mjs; then
             echo "Refusing to publish an update that changes the downstream updater layer." >&2
             exit 1
           fi
@@ -296,7 +319,8 @@ jobs:
              ! git diff --quiet "${TARGET_COMMIT}" HEAD -- . \
                ':(exclude).github/workflows/**' \
                ':(exclude)scripts/prepare-upstream-sync.mjs' \
-               ':(exclude)scripts/upstream-sync-plan.mjs'; then
+               ':(exclude)scripts/upstream-sync-plan.mjs' \
+               ':(exclude)scripts/verify-upstream-target.mjs'; then
             echo "Prepared product tree does not match ${TARGET_REF}." >&2
             exit 1
           fi
@@ -338,6 +362,8 @@ jobs:
           PUBLISH_MODE: ${{ steps.publish.outputs.mode }}
           DEPLOY_TRIGGER_OUTCOME: ${{ steps.deploy.outcome }}
           DEPLOY_TRIGGER_METHOD: ${{ steps.deploy.outputs.method }}
+          CANDIDATE_VERIFY_OUTCOME: ${{ steps.verify_candidate.outcome }}
+          PUBLISH_TO_MAIN: ${{ env.PUBLISH_TO_MAIN }}
         run: |
           set -euo pipefail
           final_commit="$(git rev-parse HEAD)"
@@ -352,7 +378,18 @@ jobs:
           if [ "${UPDATE_REQUIRED}" = "true" ] || [ "${REPUBLISH_ONLY}" = "true" ]; then
             live_result="Not verified by this workflow / 本工作流未验证"
             live_status="not_verified"
-            if [ "${PUBLISH_OUTCOME}" != "success" ]; then
+            if [ "${CANDIDATE_VERIFY_OUTCOME}" != "success" ] && [ "${UPDATE_REQUIRED}" = "true" ]; then
+              git_result="Candidate verification failed (\`${CANDIDATE_VERIFY_OUTCOME}\`) / 候选验证失败"
+              deploy_result="Not requested because candidate verification failed / 因候选验证失败未请求部署"
+              notice_level="error"
+              notice_title="Candidate verification failed / 候选验证失败"
+              notice_body="The selected upstream candidate was not published and production was left unchanged."
+            elif [ "${PUBLISH_TO_MAIN}" != "true" ]; then
+              git_result="Candidate verified; promotion not approved / 候选已验证，未批准发布"
+              deploy_result="Not requested; run workflow_dispatch with publish=true / 未请求部署"
+              notice_title="Candidate verified / 候选验证通过"
+              notice_body="Fork main was not changed. Run this workflow manually with publish=true to promote the verified stable candidate."
+            elif [ "${PUBLISH_OUTCOME}" != "success" ]; then
               git_result="Failed (\`${PUBLISH_OUTCOME}\`) / 失败"
               deploy_result="Not requested because Git publish failed / 因 Git 发布失败而未请求"
               notice_level="error"
@@ -403,7 +440,7 @@ jobs:
             echo "When a deployment was requested, confirm Cloudflare **Deployments** builds commit \`${final_commit:0:12}\`. / 若已请求部署，请在 Cloudflare **Deployments** 中确认构建 commit 为 \`${final_commit:0:12}\`。"
           } >> "${GITHUB_STEP_SUMMARY}"
           echo "::${notice_level} title=${notice_title}::${notice_body}"
-          echo "result target=v${TARGET_VERSION} final=${final_commit:0:12} git_publish=${PUBLISH_OUTCOME} publish_mode=${PUBLISH_MODE:-none} deploy_trigger=${DEPLOY_TRIGGER_OUTCOME} deploy_method=${DEPLOY_TRIGGER_METHOD:-none} live=${live_status}"
+          echo "result target=v${TARGET_VERSION} final=${final_commit:0:12} publish_approved=${PUBLISH_TO_MAIN} git_publish=${PUBLISH_OUTCOME} publish_mode=${PUBLISH_MODE:-none} deploy_trigger=${DEPLOY_TRIGGER_OUTCOME} deploy_method=${DEPLOY_TRIGGER_METHOD:-none} live=${live_status}"
 
       - name: Report an update failure
         if: failure()

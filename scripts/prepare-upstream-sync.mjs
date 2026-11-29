@@ -6,6 +6,7 @@ const protectedUpdaterPaths = [
   ".github/workflows",
   "scripts/prepare-upstream-sync.mjs",
   "scripts/upstream-sync-plan.mjs",
+  "scripts/verify-upstream-target.mjs",
 ];
 
 function runGit(arguments_, { allowFailure = false, cwd = process.cwd() } = {}) {
