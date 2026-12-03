@@ -17,8 +17,10 @@ GitHub schedules may be delayed and inactive public Fork schedules may be paused
    Builds configuration, set `EDGEEVER_CF_BUILDS_READY=true`.
 4. Set `EDGEEVER_AUTO_UPDATE_ENABLED=true` once to enable automatic promotion.
    Set it to `false` to pause subsequent automatic promotions; checks still run
-   for changed candidates. Pausing does not cancel an already submitted push or
-   Cloudflare build. Keep independent data backups: this workflow does not export
+   for changed candidates. The switch affects new runs; queued/running jobs may
+   retain the enabled snapshot. For an immediate stop, also cancel in-flight
+   workflows before they push. Already submitted Cloudflare builds are separate.
+   Keep independent data backups: this workflow does not export
    note/attachment backups automatically.
 
 Run workflow modes:
