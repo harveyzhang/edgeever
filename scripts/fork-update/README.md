@@ -1,38 +1,58 @@
-# Controlled Fork deployment
+# Automatic verified Fork deployment
 
-Scheduled runs verify the latest stable candidate without publishing. A manual
-`publish=true` run requires a stable `release_tag` and its full `approved_commit`.
-Repository identity, immutable migrations, the candidate tree and unchanged Fork
-base are checked before a normal fast-forward push.
+Every six hours, the scheduled workflow discovers the latest official stable v2
+release, fixes its exact upstream commit and prepares a candidate with the trusted
+Fork updater. With `EDGEEVER_AUTO_UPDATE_ENABLED=true`, both verification jobs must
+succeed before the candidate is pushed to `main` and Cloudflare builds it. No
+per-release approval is required. Unchanged candidates create no commit or build.
+GitHub schedules may be delayed and inactive public Fork schedules may be paused.
 
-Before enabling publication:
+## Setup and modes
 
-1. Connect the existing Worker to this Fork's `main` using Workers Builds.
-   Disable preview builds. Reuse the existing runtime authentication Secret,
-   D1 and R2 bindings and the dedicated build token.
-2. Use `EDGE_EVER_DEPLOYMENT_TRIGGER=main_push EDGE_EVER_DEPLOYMENT_METHOD=cloudflare_workers_builds bun run build:cloudflare`
-   as the build command and `bun run deploy:cloudflare-builds` as the deploy command.
-3. Set repository variable `EDGEEVER_PRODUCTION_URL` to the HTTPS service origin.
-   Set `EDGEEVER_CF_BUILDS_READY=true` only after checking the connection and build
-   configuration. Missing readiness blocks promotion before any push.
-4. Take a current data backup, review the exact version and approve a manual run.
-   Even an unchanged product tree gets a new publication commit so it can request
-   a build. Do not use GitHub's Sync fork button to bypass the gate.
+1. Connect the existing Worker to this Fork's `main` using Workers Builds. Disable
+   preview builds. Keep runtime authentication, D1/R2 bindings and the build token.
+2. Build command: `EDGE_EVER_DEPLOYMENT_TRIGGER=main_push EDGE_EVER_DEPLOYMENT_METHOD=cloudflare_workers_builds bun run build:cloudflare`.
+   Deploy command: `bun run deploy:cloudflare-builds`.
+3. Set `EDGEEVER_PRODUCTION_URL` to the HTTPS service origin and, after verifying
+   Builds configuration, set `EDGEEVER_CF_BUILDS_READY=true`.
+4. Set `EDGEEVER_AUTO_UPDATE_ENABLED=true` once to enable automatic promotion.
+   Set it to `false` to pause subsequent automatic promotions; checks still run
+   for changed candidates. Pausing does not cancel an already submitted push or
+   Cloudflare build. Keep independent data backups: this workflow does not export
+   note/attachment backups automatically.
 
-The production job uses trusted baseline code, no Cloudflare credentials, and
-waits for the exact published build. It checks authentication, D1/R2, OpenAPI and
-anonymous note rejection. A timeout or failed invariant fails the run; a successful
-push alone is never reported as deployed. Authenticated note/attachment acceptance
-and backup restoration remain separate checks.
+Run workflow modes:
 
-If deployment fails, inspect Cloudflare Builds and the production job before
-retrying. Keep the prior Worker version and matching data backup. A code rollback
-does not undo database migrations; do not automatically roll back migrations.
-Rotate the build token before its expiry. The service continues running without
-the local computer, but an expired token prevents future deployments.
+- `auto` (default): discover latest stable; same policy as the schedule. Leave
+  `release_tag` and `approved_commit` blank. Useful for immediate verification.
+- `check`: verify only, never push. Optional `release_tag` selects a stable release.
+  This is also the only mode allowed on a non-main development branch.
+- `manual`: explicitly rebuild a stable target, including the same version;
+  requires `release_tag` and the full `approved_commit`. This maintenance mode
+  remains available while automatic promotion is paused.
 
-Tests: `node --test scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs`.
+Repository identity, published stable release, tag movement, version downgrade,
+immutable existing migrations, exact candidate tree and unchanged Fork main are
+checked. Candidate jobs have no write or Cloudflare deployment credentials; the
+publishing job executes only trusted updater code and uses a normal push. The
+updater, its tests and workflows cannot be replaced by the upstream candidate.
 
-The Fork intentionally retains trusted workflows. New upstream tests that assert
-exact official workflow text may require review when product code changes. Do not
-disable failed checks or equate such failures with a production incident.
+Failed tests block publication and retain the current production version. The
+updater does not repair arbitrary upstream code or ignore checks to get a release
+through. Reviewed official-only workflows and their contract tests may need
+maintenance when upstream changes them. Do not use Sync fork to bypass checks.
+
+The production job waits for the exact published build and checks authentication,
+D1/R2, OpenAPI and anonymous note rejection. Push success alone is not deployment
+success. A deployment failure is reported; this workflow does not automatically
+roll back database migrations. Keep the old Worker and matching data backup.
+Authenticated business acceptance and backup restoration are separate checks.
+Rotate the build token before expiry. GitHub and Cloudflare run this workflow
+without the local computer being online.
+
+Tests:
+
+```sh
+node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs
+bun test scripts/fork-update/gate.test.mjs scripts/fork-update/prepare.test.mjs scripts/verify-upstream-target.test.mjs tests/deployment-entrypoints.test.ts scripts/docker-release.test.mjs
+```

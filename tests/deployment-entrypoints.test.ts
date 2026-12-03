@@ -452,9 +452,13 @@ describe("Cloudflare deployment entrypoints", () => {
     expect(scripts["test:bulk"]).toContain("apps/api/src/resource-upload-integration.test.mjs");
     expect(scripts["test:bulk"]).toContain("apps/desktop/src/main/workbuddy-auth.test.mjs");
     expect(scripts["test:bulk"]).toContain("apps/desktop/src/main/acp-cleanup.test.mjs");
-    expect(scripts["test:integration"]).toBe(
+    // New isolated suites may be prepended without removing the existing ones.
+    expect(scripts["test:integration"]).toContain(
       "bun test apps/api/src/companion-learning.test.mjs apps/api/src/resource-upload-integration.test.mjs && bun test --cwd apps/desktop src/main/workbuddy-auth.test.mjs src/main/acp-cleanup.test.mjs",
     );
+    for (const match of scripts["test:bulk"].matchAll(/--path-ignore-patterns='([^']+\.test\.[cm]?[jt]s)'/g)) {
+      expect(scripts["test:integration"]).toContain(match[1].replace(/^apps\/desktop\//, ""));
+    }
   });
 
   test("forks skip every workflow job except upstream updates", () => {

@@ -1,30 +1,48 @@
-# Fork 受控部署
+# Fork 全自动验证与部署
 
-定时任务只验证最新稳定候选，不推送。手动 `publish=true` 必须提供正式版
-`release_tag` 和完整 `approved_commit`。推送前核验上游身份、旧迁移不可变、
-候选树及 Fork 基线未变化，只允许普通快进推送。
+定时工作流每六小时发现原作者最新正式 v2 版本，固定其完整上游提交，并用可信
+Fork 更新器准备候选。开启 `EDGEEVER_AUTO_UPDATE_ENABLED=true` 后，两组检查
+全部通过才推送 `main` 并触发 Cloudflare 构建，**不再逐版本请求批准**。候选
+未变化时不创建提交、不重复构建。GitHub 定时触发可能延迟，长期不活跃的公共
+Fork 定时任务也可能被平台暂停。
 
-启用发布前：
+## 配置与模式
 
-1. 将现有 Worker 通过 Workers Builds 连接到本 Fork 的 `main`，关闭预览构建；
-   复用现有运行时认证 Secret、D1、R2 绑定和专用构建令牌。
-2. 构建命令使用 `EDGE_EVER_DEPLOYMENT_TRIGGER=main_push EDGE_EVER_DEPLOYMENT_METHOD=cloudflare_workers_builds bun run build:cloudflare`，
-   部署命令使用 `bun run deploy:cloudflare-builds`。
-3. 将仓库变量 `EDGEEVER_PRODUCTION_URL` 设置为 HTTPS 服务源地址。连接和构建
-   配置核对完成后，才设置 `EDGEEVER_CF_BUILDS_READY=true`；未就绪时禁止推送。
-4. 制作当前数据备份、审阅具体版本，再批准手动运行。产品树相同也会生成新的
-   发布提交，以便触发构建。不要通过 GitHub Sync fork 绕过闸门。
+1. 通过 Workers Builds 将现有 Worker 连接到本 Fork 的 `main`，关闭预览构建，
+   保留现有运行时认证、D1/R2 绑定和专用部署令牌。
+2. 构建命令：`EDGE_EVER_DEPLOYMENT_TRIGGER=main_push EDGE_EVER_DEPLOYMENT_METHOD=cloudflare_workers_builds bun run build:cloudflare`；
+   部署命令：`bun run deploy:cloudflare-builds`。
+3. 设置 HTTPS 服务源地址 `EDGEEVER_PRODUCTION_URL`，核对构建配置后设置
+   `EDGEEVER_CF_BUILDS_READY=true`。
+4. 一次性设置 `EDGEEVER_AUTO_UPDATE_ENABLED=true` 开启自动发布；设为 `false`
+   暂停后续自动发布，变化候选仍会检查。暂停不会取消已经提交的 push 或 CF
+   构建。保持独立数据备份；本工作流不会自动导出笔记及附件备份。
 
-生产核验使用可信基线脚本，不持有 Cloudflare 凭据，等待线上出现本次推送的
-精确构建号，再检查认证、D1/R2、OpenAPI 和匿名笔记请求被拒绝。超时或不满足
-条件会使任务失败，不能把推送成功当作部署完成。登录后的笔记/附件验收和备份
-恢复仍需单独完成。
+Run workflow 模式：
 
-部署失败时先检查 Cloudflare Builds 和生产核验日志。保留旧 Worker 版本及
-配套数据备份；代码回退不能撤销数据库迁移，不自动回退迁移。构建令牌应在
-到期前轮换。服务运行不依赖本机常开，但令牌过期会阻止后续部署。
+- `auto`（默认）：发现最新正式版，与定时任务执行同一规则；`release_tag` 和
+  `approved_commit` 留空，可用于立即执行一次自动更新检查。
+- `check`：只检查，绝不推送；可用 `release_tag` 指定正式版。这也是非 main
+  开发分支唯一可运行的模式。
+- `manual`：维护用的指定版本重建，包括相同版本；需要正式标签和完整
+  `approved_commit`。暂停自动发布时，仍可显式使用此维护模式。
 
-测试：`node --test scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs`。
+保留上游仓库身份、正式发布、标签移动、版本倒退、旧迁移不可变、候选树及
+Fork main 并发变化检查。候选 job 不持有写权限或 CF 部署凭据；发布 job 只
+执行可信更新器并普通推送。候选不能替换更新器、对应测试或工作流。
 
-本 Fork 有意保留可信工作流。新版上游测试若断言官方工作流的精确文本，需随
-产品变更审阅兼容性；不能禁用失败检查，也不能将这些失败当作生产故障。
+检查失败阻止发布，当前生产保持原版本。更新器不会自动修补任意上游代码或
+忽略失败检查；上游官方工作流变化时，保留在 Fork 中的工作流及契约测试可能
+需要审阅维护。不要用 Sync fork 绕过检查。
+
+生产 job 等待精确发布构建，检查认证、D1/R2、OpenAPI 和匿名笔记拒绝。推送
+成功不等于上线成功。部署失败会报告，不自动回滚数据库迁移；保留旧 Worker
+及对应备份。登录业务验收和备份恢复仍独立验证。部署令牌应在到期前续期；
+GitHub 与 Cloudflare 执行更新，不依赖本机常开。
+
+测试：
+
+```sh
+node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs
+bun test scripts/fork-update/gate.test.mjs scripts/fork-update/prepare.test.mjs scripts/verify-upstream-target.test.mjs tests/deployment-entrypoints.test.ts scripts/docker-release.test.mjs
+```

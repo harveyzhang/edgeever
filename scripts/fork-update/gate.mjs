@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareUpstreamSync } from "../prepare-upstream-sync.mjs";
 import { verifyUpstreamTarget } from "../verify-upstream-target.mjs";
+import { publicationPlan, validateRecordedTarget } from "./policy.mjs";
 
 const upstream = "tianma-if/edgeever";
 const tagPattern = /^v2\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -56,18 +57,25 @@ function main() {
   const command = process.argv[2];
   if (command === "resolve") {
     const requestedTag = process.env.RELEASE_TAG || "";
-    const publish = process.env.PUBLISH === "true";
+    const mode = process.env.PUBLISH === "true" ? "manual" : (process.env.UPDATE_MODE || "auto");
+    const manual = mode === "manual";
     if (requestedTag) requireTag(requestedTag);
-    if (publish) { requireTag(requestedTag); requireSha(process.env.APPROVED_COMMIT); }
+    if (mode === "auto" && (requestedTag || process.env.APPROVED_COMMIT)) throw new Error("Auto mode discovers the latest stable release; use check or manual for an exact target");
+    if (manual) { requireTag(requestedTag); requireSha(process.env.APPROVED_COMMIT); }
     const repository = api(`repos/${upstream}`);
     const release = api(`repos/${upstream}/releases/${requestedTag ? `tags/${requestedTag}` : "latest"}`);
     const tag = validateRelease(repository, release, requestedTag);
     const base = requireSha(process.env.GITHUB_SHA);
     const target = fetchTag(tag);
-    validateApproval({ publish, requestedTag, approvedCommit: process.env.APPROVED_COMMIT, targetCommit: target });
+    validateApproval({ publish: manual, requestedTag, approvedCommit: process.env.APPROVED_COMMIT, targetCommit: target });
+    const version = (sha) => JSON.parse(git("show", `${sha}:package.json`)).version;
+    const message = git("log", "-1", "--grep=^EdgeEver-Upstream-Commit: ", "--format=%B", base);
+    const recorded = message.match(/^EdgeEver-Upstream-Commit:\s*([a-f0-9]{40})\s*$/m)?.[1];
+    validateRecordedTarget({ headVersion: version(base), targetVersion: version(target), recorded, target });
     const tree = prepare(base, target, tag);
-    output({ base, target, tag, tree });
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Stable candidate\n\n- Release: ${tag}\n- Upstream commit: \`${target}\`\n- Fork base: \`${base}\`\n- Prepared tree: \`${tree}\`\n- Publish requested: ${publish}\n\nVerification is required even for an unchanged version. After publication, the production job must independently verify the published build.\n`);
+    const plan = publicationPlan({ event: process.env.GITHUB_EVENT_NAME, mode, enabled: process.env.AUTO_UPDATE_ENABLED, changed: tree !== git("rev-parse", `${base}^{tree}`) });
+    output({ base, target, tag, tree, ...plan });
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Stable candidate\n\n- Release: ${tag}\n- Upstream commit: \`${target}\`\n- Fork base: \`${base}\`\n- Prepared tree: \`${tree}\`\n- Mode: ${plan.mode}\n- Decision: ${plan.reason}\n- Publish after successful verification: ${plan.publish}\n\nAutomatic runs skip unchanged candidates. Check/manual runs still verify unchanged versions. Publication requires both verification jobs to succeed, followed by independent verification of the exact production build.\n`);
   } else if (command === "prepare") {
     const target = fetchTag(process.env.TARGET_TAG);
     if (target !== requireSha(process.env.TARGET_COMMIT)) throw new Error("Release tag moved after resolution");
@@ -83,8 +91,12 @@ function main() {
     if (git("rev-parse", "HEAD") !== base || git("write-tree") !== tree) throw new Error("Publish checkout/tree changed");
     const remoteBase = git("ls-remote", "origin", "refs/heads/main").split(/\s/)[0];
     if (remoteBase !== base) throw new Error("Fork main advanced; rerun verification against the new base");
-    // An explicitly approved same-version publication must also trigger Builds.
-    // Scheduled verification never enters this command.
+    if (process.env.UPDATE_MODE === "auto") {
+      if (process.env.AUTO_UPDATE_ENABLED !== "true") throw new Error("Automatic publication is paused");
+      if (tree === git("rev-parse", `${base}^{tree}`)) throw new Error("Automatic publication cannot redeploy an unchanged candidate");
+    }
+    // Only verified candidates enter this command. Manual mode can also rebuild
+    // an unchanged version; automatic mode never creates redundant commits.
     const commit = git("commit-tree", tree, "-p", base, "-m", `chore: promote verified ${tag}\n\nEdgeEver-Upstream-Commit: ${target}`);
     git("push", "origin", `${commit}:refs/heads/main`);
     output({ commit });

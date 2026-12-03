@@ -1,23 +1,24 @@
 name: Verify and promote upstream
 
-# Scheduled runs are read-only. Promotion requires an exact approved release SHA.
+# Scheduled runs promote new stable candidates only after both verification jobs.
 # Cloudflare credentials stay in Workers Builds, never in candidate test jobs.
 on:
   schedule:
-    - cron: "17 2 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
-      publish:
-        description: Approve this exact stable version, push main and verify its Cloudflare deployment
+      mode:
+        description: Auto discovers and publishes verified updates; check never publishes; manual requires an exact approved target
         required: true
-        default: false
-        type: boolean
+        default: auto
+        type: choice
+        options: [auto, check, manual]
       release_tag:
-        description: Stable v2.X.Y tag (required to publish; blank checks latest)
+        description: Stable v2.X.Y tag for check/manual mode; leave blank in auto mode
         required: false
         type: string
       approved_commit:
-        description: Full upstream commit SHA reviewed and approved (required to publish)
+        description: Full upstream commit SHA (required only for manual mode)
         required: false
         type: string
 
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   resolve:
-    if: github.repository != 'tianma-if/edgeever' && github.ref == 'refs/heads/main'
+    if: github.repository != 'tianma-if/edgeever' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'check'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -38,6 +39,10 @@ jobs:
       target: ${{ steps.candidate.outputs.target }}
       tag: ${{ steps.candidate.outputs.tag }}
       tree: ${{ steps.candidate.outputs.tree }}
+      mode: ${{ steps.candidate.outputs.mode }}
+      publish: ${{ steps.candidate.outputs.publish }}
+      verify: ${{ steps.candidate.outputs.verify }}
+      reason: ${{ steps.candidate.outputs.reason }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -48,13 +53,14 @@ jobs:
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+          UPDATE_MODE: ${{ inputs.mode || 'auto' }}
+          AUTO_UPDATE_ENABLED: ${{ vars.EDGEEVER_AUTO_UPDATE_ENABLED }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           APPROVED_COMMIT: ${{ inputs.approved_commit }}
         run: node scripts/fork-update/gate.mjs resolve
 
       - name: Require the configured production chain before promotion
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        if: steps.candidate.outputs.publish == 'true'
         env:
           EDGEEVER_PRODUCTION_URL: ${{ vars.EDGEEVER_PRODUCTION_URL }}
           EDGEEVER_CF_BUILDS_READY: ${{ vars.EDGEEVER_CF_BUILDS_READY }}
@@ -63,6 +69,7 @@ jobs:
 
   verify:
     needs: resolve
+    if: needs.resolve.outputs.verify == 'true'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -106,7 +113,7 @@ jobs:
 
   publish:
     needs: [resolve, verify]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    if: needs.resolve.outputs.publish == 'true' && needs.verify.result == 'success'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -118,6 +125,8 @@ jobs:
       TARGET_COMMIT: ${{ needs.resolve.outputs.target }}
       TARGET_TAG: ${{ needs.resolve.outputs.tag }}
       EXPECTED_TREE: ${{ needs.resolve.outputs.tree }}
+      UPDATE_MODE: ${{ needs.resolve.outputs.mode }}
+      AUTO_UPDATE_ENABLED: ${{ vars.EDGEEVER_AUTO_UPDATE_ENABLED }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -143,7 +152,7 @@ jobs:
 
   production:
     needs: [resolve, publish]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    if: needs.publish.result == 'success'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -162,7 +171,7 @@ jobs:
 
   report:
     needs: [resolve, verify, publish, production]
-    if: always() && github.repository != 'tianma-if/edgeever' && github.ref == 'refs/heads/main'
+    if: always() && github.repository != 'tianma-if/edgeever' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'check'))
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -173,6 +182,7 @@ jobs:
           VERIFY_RESULT: ${{ needs.verify.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           PRODUCTION_RESULT: ${{ needs.production.result }}
+          UPDATE_DECISION: ${{ needs.resolve.outputs.reason }}
         run: |
           {
             echo "| Stage | Result |"
@@ -181,5 +191,6 @@ jobs:
             echo "| Verify | $VERIFY_RESULT |"
             echo "| Publish to Fork | $PUBLISH_RESULT |"
             echo "| Production build and public checks | $PRODUCTION_RESULT |"
+            echo "Decision: $UPDATE_DECISION. Unchanged automatic runs do not create another deployment."
             echo "Authenticated business acceptance is separate from public deployment checks."
           } >> "$GITHUB_STEP_SUMMARY"
