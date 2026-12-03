@@ -9,7 +9,7 @@ test("snapshot keeps the trusted gate and tests when upstream replaces or delete
   const cwd = mkdtempSync(join(tmpdir(), "fork-gate-"));
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const put = (path, text) => { mkdirSync(dirname(join(cwd, path)), { recursive: true }); writeFileSync(join(cwd, path), text); };
-  const trusted = [".github/workflows/sync-edgeever-upstream.yml", "scripts/verify-upstream-target.mjs", "scripts/verify-upstream-target.test.mjs", "scripts/fork-update/gate.mjs", "scripts/fork-update/prepare.test.mjs", "tests/deployment-entrypoints.test.ts"];
+  const trusted = [".github/workflows/sync-edgeever-upstream.yml", "scripts/verify-upstream-target.mjs", "scripts/verify-upstream-target.test.mjs", "scripts/fork-update/gate.mjs", "scripts/fork-update/candidate-fixes.mjs", "scripts/fork-update/candidate-fixes.test.mjs", "scripts/fork-update/prepare.test.mjs", "tests/deployment-entrypoints.test.ts"];
   try {
     git("init", "-b", "main");
     git("config", "user.email", "test@example.invalid");

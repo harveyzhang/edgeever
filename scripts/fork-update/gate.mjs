@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { prepareUpstreamSync } from "../prepare-upstream-sync.mjs";
 import { verifyUpstreamTarget } from "../verify-upstream-target.mjs";
 import { publicationPlan, validateRecordedTarget } from "./policy.mjs";
+import { applyCandidateFixes } from "./candidate-fixes.mjs";
 
 const upstream = "tianma-if/edgeever";
 const tagPattern = /^v2\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -45,6 +46,11 @@ function prepare(base, target, tag) {
   const changedMigrations = git("diff", "--name-only", "--diff-filter=MD", base, target, "--", "migrations");
   if (changedMigrations) throw new Error(`Existing migrations changed: ${changedMigrations}`);
   prepareUpstreamSync({ alignMode: "snapshot", baseRevision: base, targetRevision: target, allowUnchanged: true });
+  const repaired = applyCandidateFixes({ cwd: process.cwd(), targetCommit: target });
+  if (repaired.length) {
+    git("add", "--", ...repaired);
+    console.log(`Applied reviewed, hash-pinned candidate repair: ${repaired.join(", ")}`);
+  }
   return git("write-tree");
 }
 

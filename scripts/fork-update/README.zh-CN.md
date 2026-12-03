@@ -36,6 +36,12 @@ Fork main 并发变化检查。候选 job 不持有写权限或 CF 部署凭据�
 忽略失败检查；上游官方工作流变化时，保留在 Fork 中的工作流及契约测试可能
 需要审阅维护。不要用 Sync fork 绕过检查。
 
+已审阅的临时修复放在可信更新器 `candidate-fixes.mjs`，按完整上游 SHA 和文件
+修复前后 SHA-256 精确匹配，再纳入候选树验证。当前仅针对 v2.38.0 的插件撤销
+循环移除多余数组复制；上游其他提交不套用，源码不匹配直接失败。resolve、
+verify、publish 均重建同一个修复后候选，完整 lint、类型、构建和测试仍须通过。
+这不是自动修改任意上游代码的授权。后续正式版本不需要此补丁时自然跳过。
+
 生产 job 等待精确发布构建，检查认证、D1/R2、OpenAPI 和匿名笔记拒绝。推送
 成功不等于上线成功。部署失败会报告，不自动回滚数据库迁移；保留旧 Worker
 及对应备份。登录业务验收和备份恢复仍独立验证。部署令牌应在到期前续期；
@@ -44,6 +50,6 @@ GitHub 与 Cloudflare 执行更新，不依赖本机常开。
 测试：
 
 ```sh
-node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs
+node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs
 bun test scripts/fork-update/gate.test.mjs scripts/fork-update/prepare.test.mjs scripts/verify-upstream-target.test.mjs tests/deployment-entrypoints.test.ts scripts/docker-release.test.mjs
 ```

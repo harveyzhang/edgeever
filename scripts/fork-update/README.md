@@ -44,6 +44,15 @@ updater does not repair arbitrary upstream code or ignore checks to get a releas
 through. Reviewed official-only workflows and their contract tests may need
 maintenance when upstream changes them. Do not use Sync fork to bypass checks.
 
+Reviewed temporary repairs live in trusted `candidate-fixes.mjs`, pinned to the
+full upstream commit and both source/result SHA-256 digests before entering the
+verified candidate tree. The only current repair removes an unnecessary array
+copy in the v2.38.0 plugin revocation loop. Other commits receive no repair and
+unexpected source contents fail closed. Resolve, verify and publish reconstruct
+the same repaired tree; all lint, type, build and test checks remain required.
+This is not permission to auto-fix arbitrary upstream code. Future releases
+without this exact commit naturally skip the temporary repair.
+
 The production job waits for the exact published build and checks authentication,
 D1/R2, OpenAPI and anonymous note rejection. Push success alone is not deployment
 success. A deployment failure is reported; this workflow does not automatically
@@ -55,6 +64,6 @@ without the local computer being online.
 Tests:
 
 ```sh
-node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs
+node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs
 bun test scripts/fork-update/gate.test.mjs scripts/fork-update/prepare.test.mjs scripts/verify-upstream-target.test.mjs tests/deployment-entrypoints.test.ts scripts/docker-release.test.mjs
 ```
