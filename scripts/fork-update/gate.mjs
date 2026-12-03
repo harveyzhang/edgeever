@@ -67,7 +67,7 @@ function main() {
     validateApproval({ publish, requestedTag, approvedCommit: process.env.APPROVED_COMMIT, targetCommit: target });
     const tree = prepare(base, target, tag);
     output({ base, target, tag, tree });
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Stable candidate\n\n- Release: ${tag}\n- Upstream commit: \`${target}\`\n- Fork base: \`${base}\`\n- Prepared tree: \`${tree}\`\n- Publish requested: ${publish}\n\nVerification is required even for an unchanged version. This workflow does not verify or deploy a live service.\n`);
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Stable candidate\n\n- Release: ${tag}\n- Upstream commit: \`${target}\`\n- Fork base: \`${base}\`\n- Prepared tree: \`${tree}\`\n- Publish requested: ${publish}\n\nVerification is required even for an unchanged version. After publication, the production job must independently verify the published build.\n`);
   } else if (command === "prepare") {
     const target = fetchTag(process.env.TARGET_TAG);
     if (target !== requireSha(process.env.TARGET_COMMIT)) throw new Error("Release tag moved after resolution");
