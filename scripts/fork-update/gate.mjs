@@ -83,14 +83,12 @@ function main() {
     if (git("rev-parse", "HEAD") !== base || git("write-tree") !== tree) throw new Error("Publish checkout/tree changed");
     const remoteBase = git("ls-remote", "origin", "refs/heads/main").split(/\s/)[0];
     if (remoteBase !== base) throw new Error("Fork main advanced; rerun verification against the new base");
-    if (git("rev-parse", `${base}^{tree}`) === tree) {
-      console.log("Fork already contains the verified tree; no push or redeployment requested");
-      appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\nFork already contains the verified tree. No push performed.\n");
-      return;
-    }
+    // An explicitly approved same-version publication must also trigger Builds.
+    // Scheduled verification never enters this command.
     const commit = git("commit-tree", tree, "-p", base, "-m", `chore: promote verified ${tag}\n\nEdgeEver-Upstream-Commit: ${target}`);
     git("push", "origin", `${commit}:refs/heads/main`);
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified candidate pushed to Fork main: \`${commit}\`. Live production deployment is not verified by this workflow.\n`);
+    output({ commit });
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified candidate pushed to Fork main: \`${commit}\`. Production verification runs separately and must match this commit.\n`);
   } else throw new Error("Usage: node scripts/fork-update/gate.mjs resolve|prepare|publish");
 }
 
