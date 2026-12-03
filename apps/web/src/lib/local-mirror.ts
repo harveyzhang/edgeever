@@ -1,3 +1,4 @@
+import { materializeTableChanges } from "@/lib/table-sync";
 import { clearAiBodyDraftScope } from "./ai-body-draft-store";
 import {
   DEFAULT_MEMO_TITLE,
@@ -12,6 +13,7 @@ import {
   getImageOnlyDocumentImages,
   getInfographicSummary,
   getPosterSummary,
+  getWhiteboardSummary,
   getTableSummary,
   getNotebookDescendantIds,
   resolveMemoContentDoc,
@@ -34,6 +36,7 @@ import { NotebookNotEmptyError, notebooksBlockedByPendingDeletes } from "@/lib/n
 import { isBrowserOffline } from "@/lib/network-status";
 import { parseTagsText } from "@/lib/utils";
 import { createClientUuid } from "@/lib/client-id";
+import { getLocalActionQueueId } from "@/lib/sync-queue";
 
 export type LocalMemoListParams = {
   notebookId?: string | null;
@@ -88,6 +91,7 @@ const toSummary = (memo: MemoDetail): MemoSummary => ({
   ...getDiagramSummary(memo.contentMarkdown),
   ...getInfographicSummary(memo.contentMarkdown),
   ...getPosterSummary(memo.contentMarkdown),
+  ...getWhiteboardSummary(memo.contentMarkdown),
   ...getTableSummary(memo.contentMarkdown),
   tags: memo.tags,
   isPinned: memo.isPinned,
@@ -178,7 +182,7 @@ const performSyncLocalMirror = async (scope: string) => {
   }
 
   let currentCursor = cursor;
-  let response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE });
+  let response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE, tableRecords: true });
 
   if (hasSyncStateReset(
     { cursor: currentCursor, syncIdentity: storedIdentity },
@@ -194,12 +198,13 @@ const performSyncLocalMirror = async (scope: string) => {
   }
 
   while (response.changes.length > 0) {
-    await applyChanges(scope, response.changes);
+    const changes = await materializeTableChanges(response.changes, (id) => localDb.memos.get([scope, id]));
+    await applyChanges(scope, changes);
     changed += response.changes.length;
     currentCursor = response.cursor;
     await setMeta(scope, SYNC_CURSOR_KEY, String(currentCursor));
     if (!response.hasMore) break;
-    response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE });
+    response = await api.syncChanges({ cursor: currentCursor, limit: CHANGE_PAGE_SIZE, tableRecords: true });
   }
 
   if (response.syncIdentity) {
@@ -227,8 +232,15 @@ export const syncLocalMirror = (scope: string) => {
 };
 
 export const listLocalNotebooks = async (scope: string): Promise<{ notebooks: Notebook[] }> => {
-  const notebooks = await localDb.notebooks.where("scope").equals(scope).toArray();
-  const memos = await localDb.memos.where("scope").equals(scope).toArray();
+  const createKeyPrefix = getLocalActionQueueId(scope, "notebook.create", "");
+  const [notebooks, pendingCreateKeys, memos] = await localDb.transaction(
+    "r", [localDb.notebooks, localDb.syncQueue, localDb.memos], () => Promise.all([
+      localDb.notebooks.where("scope").equals(scope).toArray(),
+      localDb.syncQueue.where(":id").startsWith(createKeyPrefix).primaryKeys(),
+      localDb.memos.where("scope").equals(scope).toArray(),
+    ]),
+  );
+  const pendingCreateIds = new Set(pendingCreateKeys.map((key) => key.slice(createKeyPrefix.length)));
   const activeMemos = memos.filter((memo) => !memo.isDeleted);
   const counts = new Map<string, { count: number; last: string | null }>();
 
@@ -244,6 +256,7 @@ export const listLocalNotebooks = async (scope: string): Promise<{ notebooks: No
       .sort((left, right) => left.sortOrder - right.sortOrder || left.name.localeCompare(right.name))
       .map(({ scope: _scope, ...notebook }) => ({
         ...notebook,
+        pendingCreation: pendingCreateIds.has(notebook.id),
         memoCount: counts.get(notebook.id)?.count ?? 0,
         lastMemoUpdatedAt: counts.get(notebook.id)?.last ?? null,
       })),
@@ -269,13 +282,16 @@ export const listLocalMemos = async (scope: string, params: LocalMemoListParams)
 
   memos.sort((left, right) => {
     if (params.trash) return (right.deletedAt ?? "").localeCompare(left.deletedAt ?? "") || right.id.localeCompare(left.id);
+    if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
     if (params.sort === "created-desc") return right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id);
+    if (params.sort === "created-asc") return left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
+    if (params.sort === "updated-asc") return left.updatedAt.localeCompare(right.updatedAt) || left.id.localeCompare(right.id);
     if (params.sort === "title-asc" || params.sort === "title-desc") {
       const titleCompare = (left.title || left.excerpt).localeCompare(right.title || right.excerpt, "zh-CN");
       if (titleCompare !== 0) return params.sort === "title-desc" ? -titleCompare : titleCompare;
       return right.updatedAt.localeCompare(left.updatedAt);
     }
-    return Number(right.isPinned) - Number(left.isPinned) || right.updatedAt.localeCompare(left.updatedAt) || right.id.localeCompare(left.id);
+    return right.updatedAt.localeCompare(left.updatedAt) || right.id.localeCompare(left.id);
   });
 
   const totalCount = memos.length;
@@ -445,6 +461,7 @@ export const putLocalMemoUpdate = async (
     contentJson: input.contentJson,
     contentMarkdown: input.contentMarkdown ?? docToMarkdown(input.contentJson),
     contentText,
+    sharedTableRevision: undefined,
     updatedAt: new Date().toISOString(),
   };
   await putLocalMemo(scope, updatedMemo);

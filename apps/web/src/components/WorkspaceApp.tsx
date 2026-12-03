@@ -48,7 +48,7 @@ import {
 } from "@/lib/mobile-editor";
 import { cn } from "@/lib/utils";
 import { isBrowserOffline, isBrowserOnline } from "@/lib/network-status";
-import { createDefaultDiagramDocument, createDefaultInfographicDocument, hasPosterDocumentMarker, posterFallbackMarkdown, serializePosterDocument, createDefaultTableDocument, diagramFallbackMarkdown, getNotebookDescendantIds, getNotebookScopeIds, hasTableDocumentMarker, infographicFallbackMarkdown, markdownToDoc, parseDiagramDocument, parseInfographicDocument, parseTableDocument, serializeDiagramDocument, serializeInfographicDocument, serializeTableDocument, tableFallbackMarkdown, type NoteCreateKind, type Notebook, type AuthUser, type MemoSummary, type MemoDetail, type MemoTemplate as SavedMemoTemplate, getMemoDisplayTitle } from "@edgeever/shared";
+import { createDefaultDiagramDocument, createDefaultInfographicDocument, createWhiteboardDocument, getBrowserTimeZone, hasPosterDocumentMarker, hasWhiteboardDocumentMarker, posterFallbackMarkdown, serializePosterDocument, serializeWhiteboardDocument, whiteboardFallbackMarkdown, createDefaultTableDocument, diagramFallbackMarkdown, getNotebookDescendantIds, getNotebookScopeIds, hasTableDocumentMarker, infographicFallbackMarkdown, markdownToDoc, parseDiagramDocument, parseInfographicDocument, parseTableDocument, serializeDiagramDocument, serializeInfographicDocument, serializeTableDocument, tableFallbackMarkdown, type NoteCreateKind, type Notebook, type AuthUser, type MemoSummary, type MemoDetail, type MemoTemplate as SavedMemoTemplate, getMemoDisplayTitle } from "@edgeever/shared";
 import { toggleMobileMemoSelection } from "@edgeever/shared/mobile-ui";
 import type {
   Pane,
@@ -123,6 +123,9 @@ import { paneEnterMotion } from "@/lib/motion";
 import { WorkspaceMotionProvider } from "./WorkspaceMotionProvider";
 import { useWorkspaceRoute } from "@/hooks/useWorkspaceRoute";
 import { useNoteProse } from "@/hooks/useNoteProse";
+import { clearDemoNoteProse } from "@/lib/note-prose-local";
+import { DEFAULT_NOTE_PROSE_STYLE_PREFERENCES, writeNoteProseStylePreference } from "@/lib/note-prose-style-preference";
+import { applyEditorBodyFontPreference, writeEditorBodyFontPreference } from "@/lib/editor-body-font";
 import { useWorkspacePreferences } from "@/hooks/useWorkspacePreferences";
 import { useWorkspaceSelection } from "@/hooks/useWorkspaceSelection";
 import { useMemoLinkNavigation } from "@/hooks/useMemoLinkNavigation";
@@ -159,12 +162,14 @@ const EditorPane = lazy(() => import("./EditorPane").then((module) => ({ default
 const DiagramEditorPane = lazy(() => import("./DiagramEditorPane"));
 const TableEditorPane = lazy(() => import("./TableEditorPane"));
 const PosterEditorPane = lazy(() => import("./PosterEditorPane"));
+const WhiteboardEditorPane = lazy(() => import("./WhiteboardEditorPane"));
 const InfographicEditorPane = lazy(() => import("./InfographicEditorPane"));
 const AssetsPane = lazy(() => import("./AssetsPane").then((module) => ({ default: module.AssetsPane })));
 const SettingsPane = lazy(() => import("./SettingsPane").then((module) => ({ default: module.SettingsPane })));
 const PluginMarketplacePane = lazy(() => import("./PluginMarketplacePane").then((module) => ({ default: module.PluginMarketplacePane })));
 const NotebookPane = lazy(() => import("./NotebookPane").then((module) => ({ default: module.NotebookPane })));
 const ThirdPartyImportDialog = lazy(() => import("./settings/ThirdPartyImportDialog").then((module) => ({ default: module.ThirdPartyImportDialog })));
+const WeChatImportSetupNotice = lazy(() => import("./settings/WeChatImportSetup").then((module) => ({ default: module.WeChatImportSetupNotice })));
 const EvernoteImportGuidePane = lazy(() =>
   import("./EvernoteImportGuidePane").then((module) => ({ default: module.EvernoteImportGuidePane }))
 );
@@ -500,6 +505,11 @@ export const WorkspaceApp = ({
       } catch {
         // Local storage can be unavailable in private or restricted browser contexts.
       }
+      clearDemoNoteProse();
+      writeNoteProseStylePreference(DEFAULT_NOTE_PROSE_STYLE_PREFERENCES);
+      const defaultBodyFont = { choice: "system" as const, customFamily: "" };
+      writeEditorBodyFontPreference(defaultBodyFont);
+      applyEditorBodyFontPreference(defaultBodyFont);
       setDemoResetConfirmationOpen(false);
       queryClient.removeQueries({ queryKey: ["memo"] });
       await Promise.all([
@@ -542,7 +552,7 @@ export const WorkspaceApp = ({
     setShortcutSettings,
     shortcutSettings,
   } = useWorkspacePreferences();
-  const { noteProse, updateNoteProse } = useNoteProse();
+  const { noteProse, updateNoteProse } = useNoteProse({ demoMode });
   const [rightView, setRightView] = useState<"editor" | "settings" | "plugins" | "assets" | "tags" | "templates" | "ai-prompts" | "execution-center" | "evernote-migration">(() =>
     isInitialSettingsRoute
       ? "settings"
@@ -1175,9 +1185,9 @@ export const WorkspaceApp = ({
 
     const loadedMemos = Array.from(memoMap.values());
     return window.edgeeverDesktop?.isAvailable && (memoSortMode === "title-asc" || memoSortMode === "title-desc")
-      ? sortDesktopTitleMemoSummaries(loadedMemos, memoSortMode)
+      ? sortDesktopTitleMemoSummaries(loadedMemos, memoSortMode, memoView !== "trash")
       : loadedMemos;
-  }, [memosQuery.data?.pages, mobileEditorReturnPreview, memoSortMode]);
+  }, [memosQuery.data?.pages, mobileEditorReturnPreview, memoSortMode, memoView]);
   const totalMemoCount = memosQuery.data?.pages[0]?.totalCount ?? memos.length;
   const handleLoadMoreMemos = useCallback(() => {
     if (!memosQuery.hasNextPage || memosQuery.isFetchingNextPage) {
@@ -1291,6 +1301,7 @@ export const WorkspaceApp = ({
   });
 
   const deleteNotebookMutation = useMutation({
+    networkMode: "always",
     mutationFn: async (notebookId: string) => {
       const notebookIds = new Set(getNotebookDescendantIds(notebooks, notebookId));
       const openMemo = memoQuery.data?.memo;
@@ -1420,9 +1431,10 @@ export const WorkspaceApp = ({
         mobileViewport: !isDesktopViewport(),
         desktopRuntime: Boolean(window.edgeeverDesktop?.isAvailable),
       });
+      const timeZone = getBrowserTimeZone();
       const data = requiresRemoteMemo
-        ? await api.useTemplate(input.templateId, input.notebookId, input.locale)
-        : await repository.useTemplate(input.templateId, input.notebookId, input.locale);
+        ? await api.useTemplate(input.templateId, input.notebookId, input.locale, timeZone)
+        : await repository.useTemplate(input.templateId, input.notebookId, input.locale, timeZone);
       if (requiresRemoteMemo) notifyRepositoryMutation(localDataScope, { type: "note.created", note: data.memo });
       await putLocalMemo(localDataScope, data.memo);
       return data;
@@ -1693,6 +1705,7 @@ export const WorkspaceApp = ({
     return false;
   };
   const selectedPosterNote = hasPosterDocumentMarker(selectedMemo?.contentMarkdown);
+  const selectedWhiteboardNote = hasWhiteboardDocumentMarker(selectedMemo?.contentMarkdown);
   const selectedInfographicNote = Boolean(parseInfographicDocument(selectedMemo?.contentMarkdown));
   const desktopNotebookSidebarCollapsed = Boolean(isDesktop && notebookSidebarCollapsed);
   const desktopFocusModeActive = Boolean(
@@ -1877,6 +1890,17 @@ export const WorkspaceApp = ({
         clearPendingCreatedMemo();
         setCreatedMemoEditId(null);
         setAppNoticeDialog({ title: t("poster.name"), description: t("poster.error") });
+      });
+      return;
+    }
+    if (kind === "whiteboard") {
+      const whiteboard = createWhiteboardDocument();
+      createMemoMutation.mutate({
+        notebookId: targetNotebookId,
+        title: t("whiteboard.name"),
+        contentJson: markdownToDoc(whiteboardFallbackMarkdown(whiteboard)),
+        contentMarkdown: serializeWhiteboardDocument(whiteboard),
+        tags: [],
       });
       return;
     }
@@ -3224,10 +3248,15 @@ export const WorkspaceApp = ({
           </div>
         </div>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {window.edgeeverDesktop?.claimWeChatShareSetup && (
+          <Suspense fallback={null}>
+            <WeChatImportSetupNotice />
+          </Suspense>
+        )}
         <main
           className={cn(
-            "edgeever-workspace-grid grid h-[100dvh] min-h-0 grid-cols-[minmax(0,1fr)]",
+            "edgeever-workspace-grid grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)]",
             desktopFocusModeActive
               ? "edgeever-workspace-grid--focus"
               : rightView === "editor"
@@ -3383,7 +3412,6 @@ export const WorkspaceApp = ({
               onReplaceSelection={replaceMemoSelection}
               onOpenAssets={handleOpenAssets}
               onOpenTags={handleOpenTags}
-              onOpenSettings={handleOpenSettings}
               onSyncMemos={() => void syncMemosManually()}
               isSyncingMemos={isManualMemoSyncing || isSyncingQueuedChanges || isPullRefreshing || memosQuery.isRefetching}
               canSyncMemos={isOnline}
@@ -3461,7 +3489,7 @@ export const WorkspaceApp = ({
                 const openTextNote = selectedMemo?.id === memoId
                   && !selectedDiagram
                   && !selectedTableNote
-                  && !selectedInfographicNote && !selectedPosterNote;
+                  && !selectedInfographicNote && !selectedPosterNote && !selectedWhiteboardNote;
                 if (openTextNote) {
                   memoDocumentActionIdRef.current += 1;
                   setMemoDocumentActionRequest({
@@ -3660,6 +3688,31 @@ export const WorkspaceApp = ({
                             if ("skipped" in result && result.skipped) throw new Error("Workspace refresh was skipped.");
                           }}
                           onOpenCompanionNote={handleOpenPluginNote}
+                          onSaved={async (memo) => {
+                            await putLocalMemo(localDataScope, memo);
+                            cacheMemoDetail(queryClient, memo, memoView);
+                            updateMemoSummaryInLists(queryClient, memoToSummary(memo));
+                            await Promise.all([
+                              queryClient.invalidateQueries({ queryKey: ["memos"], refetchType: "inactive" }),
+                              queryClient.invalidateQueries({ queryKey: ["notebooks"], refetchType: "inactive" }),
+                            ]);
+                          }}
+                        />
+                      ) : selectedMemo && selectedWhiteboardNote ? (
+                        <WhiteboardEditorPane
+                          key={selectedMemo.id}
+                          memo={selectedMemo}
+                          notebooks={notebooks}
+                          repository={repository}
+                          readOnly={memoView === "trash" || selectedMemo.isDeleted}
+                          desktopFocusMode={desktopFocusModeActive}
+                          onBackToList={() => {
+                            clearPendingCreatedMemo();
+                            setSelectedMemoId(null);
+                            setActivePane("memos");
+                          }}
+                          onOpenExecutionCenter={handleOpenExecutionCenter}
+                          onToggleDesktopFocusMode={toggleDesktopFocusMode}
                           onSaved={async (memo) => {
                             await putLocalMemo(localDataScope, memo);
                             cacheMemoDetail(queryClient, memo, memoView);

@@ -772,6 +772,28 @@ describe("web repository notebooks", () => {
     }
   });
 
+  test("only marks notebooks with an outstanding create in this workspace, even offline", async () => {
+    const restoreNetwork = installNetwork({ online: false });
+    try {
+      const repository = createWebRepository(SCOPE);
+      const { notebook: pending } = await repository.createNotebook({ name: "Pending" });
+      const restoredIds = ["local_restored", "nb_local_restored"];
+      await localDb.notebooks.bulkPut(restoredIds.map((id) => ({ ...notebookFixture(id), scope: SCOPE })));
+      await repository.updateNotebook(restoredIds[0], { name: "Renamed" });
+      const { notebook: other } = await createWebRepository("other-scope").createNotebook({ name: "Other" });
+      await localDb.notebooks.put({ ...notebookFixture(other.id), scope: SCOPE });
+      const action = await queuedAction("notebook.create", pending.id);
+      for (const status of ["pending", "syncing", "error", "conflict"]) {
+        await localDb.syncQueue.update(action.id, { status });
+        const { notebooks } = await repository.listNotebooks();
+        expect(notebooks.map(({ id }) => id).sort()).toEqual([...restoredIds, other.id, pending.id].sort());
+        expect(notebooks.filter((book) => book.pendingCreation).map(({ id }) => id)).toEqual([pending.id]);
+      }
+    } finally {
+      restoreNetwork();
+    }
+  });
+
   test("queues notebook creation under its temporary id and announces the queue change", async () => {
     const restoreNetwork = installNetwork({ online: true });
     let events = 0;
@@ -955,13 +977,29 @@ describe("web repository templates", () => {
     }
   });
 
+  test("renders template title variables locally when creating a memo from a mirrored template", async () => {
+    const restoreNetwork = installNetwork({ online: true });
+    await localDb.templates.put({
+      ...templateFixture("template-vars"),
+      name: "每日反思",
+      title: "{{date}} {{title}} 第 {{周次}} 周",
+      scope: SCOPE,
+    });
+    try {
+      const { memo } = await createWebRepository(SCOPE).useTemplate("template-vars", "nb-1", "zh-CN", "Asia/Shanghai");
+      expect(memo.title).toMatch(/^\d{4}-\d{2}-\d{2} 每日反思 第 \d{1,2} 周$/);
+    } finally {
+      restoreNetwork();
+    }
+  });
+
   test("uses an unmirrored template on the server online and refuses offline", async () => {
     let restoreNetwork = installNetwork({ online: true });
     const calls = [];
     const restoreApi = stubApi({ useTemplate: async (...args) => { calls.push(args); return { memo: remoteMemoFixture("memo-from-template") }; } });
     try {
-      expect((await createWebRepository(SCOPE).useTemplate("template-remote", "nb-1", "pl-PL")).memo.id).toBe("memo-from-template");
-      expect(calls).toEqual([["template-remote", "nb-1", "pl-PL"]]);
+      expect((await createWebRepository(SCOPE).useTemplate("template-remote", "nb-1", "pl-PL", "Europe/Warsaw")).memo.id).toBe("memo-from-template");
+      expect(calls).toEqual([["template-remote", "nb-1", "pl-PL", "Europe/Warsaw"]]);
       expect(await localDb.memos.get([SCOPE, "memo-from-template"])).toBeDefined();
       restoreNetwork();
       restoreNetwork = installNetwork({ online: false });

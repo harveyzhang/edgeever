@@ -1,17 +1,35 @@
 {
-  "version": "2.34.1",
+  "version": "2.38.0",
   "changes": {
     "en-US": [
-      "Android notes and the editor load original images again, fixing blurry or distorted thumbnails. If you self-host, upgrade your server first to restore image clarity even on older Android clients.",
-      "Leeef Reader excerpt dates appear in smaller text, including older excerpts with the original date label."
+      "Redesigned plugin marketplace cards with search, an installed filter, and a unified detail view; enabled the official community plugin registry by default in the API and exposed its signature header in CORS for desktop clients.",
+      "Improved plugin security and network compatibility by enforcing community registry revocations for already-installed plugins and themes, and supporting system proxies and TUN fake-IP setups for desktop plugin public requests.",
+      "Added \"Copy notebook ID\" to the notebook tree context menu and overflow menu on Web and desktop for easier use with API clients and AI assistants. Thanks to @JeffordCong (#947).",
+      "Added Discourse forum support to the Web Clipper to capture loaded topic posts and replies while excluding avatars and emoji clutter. Thanks to @sivdead (#943).",
+      "Added post-save notebook and tag editing in the Web Clipper popup so clips can be organized right after saving. Thanks to @sivdead (#945).",
+      "Fixed the Web Clipper missing text, images, and media blocks in virtualized Feishu cloud documents. Thanks to @sivdead (#946).",
+      "Fixed WeChat chat transcript imports escaping underscores in URLs (such as WeChat Official Account links) across desktop, Android, and iOS.",
+      "Fixed self-hosted local storage resource 206/200 responses omitting Content-Length, ETag, and Last-Modified headers, preventing repeated full-file video re-fetches."
     ],
     "zh-CN": [
-      "Android 笔记正文和编辑器恢复加载原图，修复缩略图模糊或失真的问题。自托管用户请先升级服务端，旧版 Android 客户端也能恢复清晰显示。",
-      "Leeef Reader 书摘的日期使用更小的字号，旧版带「摘录于」前缀的书摘也会生效。"
+      "优化插件市场卡片布局并新增搜索、已安装筛选与统一详情页，服务端默认启用官方社区插件源并修复桌面端校验签名所需的 CORS 响应头。",
+      "增强插件安全与网络兼容性：已安装的插件和主题现会强制执行社区源吊销策略，桌面端插件公网请求支持系统代理与 TUN 虚拟 IP 环境。",
+      "Web 与桌面端笔记本目录的右键菜单和更多操作菜单新增「复制笔记本 ID」，方便为 API 客户端或 AI 助手提供精确的笔记本 ID。感谢 @JeffordCong（#947）。",
+      "网页剪藏插件新增对 Discourse 论坛主题的适配，支持完整剪藏已加载的主楼与回帖内容并过滤头像和表情干扰。感谢 @sivdead（#943）。",
+      "网页剪藏插件支持在保存剪藏后直接调整目标笔记本与标签，减少保存后的二次整理步骤。感谢 @sivdead（#945）。",
+      "修复网页剪藏插件采集飞书云文档时因虚拟滚动遗漏正文、图片与媒体块的问题。感谢 @sivdead（#946）。",
+      "修复微信聊天记录导入包含下划线的链接（如微信公众号文章）时被错误转义导致打开报错的问题，覆盖桌面端、Android 和 iOS。",
+      "修复自托管本地存储返回资源 206/200 响应时缺失 Content-Length、ETag 与 Last-Modified 导致部分 MP4 视频反复整片重取的问题。"
     ],
     "ja": [
-      "Android のノートとエディターで元の画像を読み込むように戻し、サムネイルのぼやけや乱れを解消しました。セルフホストの場合は、旧版の Android アプリでも画像が鮮明に表示されるよう、先にサーバーを更新してください。",
-      "Leeef Reader の抜粋の日付を小さく表示します。従来の日付ラベルが付いた抜粋にも適用されます。"
+      "プラグインマーケットプレイスのカードを刷新し、検索・インストール済み絞り込み・統一詳細ビューを追加しました。また、API で公式コミュニティレジストリを既定で有効化し、デスクトップクライアント向けに署名ヘッダーを CORS で公開しました。",
+      "インストール済みプラグインおよびテーマに対するコミュニティレジストリの失効ポリシーを強制適用し、デスクトップ版のプラグイン公開リクエストでシステムプロキシおよび TUN 仮想 IP 環境に対応しました。",
+      "Web 版およびデスクトップ版のノートブックツリーのコンテキストメニューとその他メニューに「ノートブック ID をコピー」を追加し、API クライアントや AI アシスタントから正確な ID を指定しやすくしました。@JeffordCong（#947）に感謝します。",
+      "Web Clipper が Discourse フォーラムのスレッドに対応し、アバターや絵文字を除外しながら読み込み済みのトピック本文と返信をクリップできるようになりました。@sivdead（#943）に感謝します。",
+      "Web Clipper でクリップ保存直後にポップアップからノートブックとタグを調整できるようになりました。@sivdead（#945）に感謝します。",
+      "Web Clipper で Feishu クラウドドキュメントをクリップする際、仮想スクロールにより本文・画像・メディアブロックが欠落する問題を修正しました。@sivdead（#946）に感謝します。",
+      "WeChat チャット履歴のインポート時に URL 内のアンダースコア（公式アカウント記事のリンクなど）が誤ってエスケープされる問題をデスクトップ・Android・iOS で修正しました。",
+      "セルフホストのローカルストレージで 206/200 リソース応答に Content-Length・ETag・Last-Modified が欠落し、一部の MP4 動画が繰り返し全編再取得される問題を修正しました。"
     ]
   }
 }

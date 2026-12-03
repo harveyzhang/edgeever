@@ -5,10 +5,12 @@ import type { DiagramKind, DiagramSummaryPreview } from "./diagram";
 import type { TableSummaryPreview } from "./table";
 import type { TokenNotebookAccess, TokenNotebookAccessLevel } from "./schemas";
 
-export type NoteCreateKind = DiagramKind | "infographic" | "table" | "poster";
+export type NoteCreateKind = DiagramKind | "infographic" | "table" | "poster" | "whiteboard";
 
 export type Notebook = {
   id: string;
+  /** Set by local notebook lists while creation is awaiting server acknowledgement. */
+  pendingCreation?: boolean;
   parentId: string | null;
   name: string;
   slug: string | null;
@@ -38,6 +40,7 @@ export type MemoSummary = {
   tablePreview?: TableSummaryPreview;
   infographic?: boolean;
   poster?: boolean;
+  whiteboard?: boolean;
   videoNote?: boolean;
   tags: string[];
   isPinned: boolean;
@@ -54,6 +57,7 @@ export type MemoDetail = MemoSummary & {
   contentMarkdown: string;
   contentText: string;
   contentHash: string;
+  sharedTableRevision?: number | null;
   sourceMemoIds: string[];
   mergeSourceCount: number;
   mergedIntoMemoId: string | null;
@@ -129,6 +133,7 @@ export type MemoEditSession = {
   memoId: string;
   baseRevision: number;
   baseContentHash: string;
+  sharedTable?: boolean;
   expiresAt: string;
 };
 

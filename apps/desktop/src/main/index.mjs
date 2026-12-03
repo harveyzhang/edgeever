@@ -18,7 +18,13 @@ import { createResourceCacheWrites, createResourceProtocolHandler, createStagedR
 import { isSafeResourceId, resourceIdFromRequest } from "./resource-url.mjs";
 import { isSupportedAssociatedFile } from "./file-association.mjs";
 import { createWeChatShareController } from "./wechat-share-import.mjs";
-import { enableMacShareExtension } from "./share-extension-registration.mjs";
+import {
+  claimMacShareExtensionSetup,
+  hasMacShareExtension,
+  macShareExtensionSettingsUrl,
+  macShareExtensionStatus,
+  registerMacShareExtension,
+} from "./share-extension-registration.mjs";
 import { registerWindowsShareMenu, shareFilePathsFromCommandLine } from "./windows-share-menu.mjs";
 import { accountDataDirectory, accountScopeKey } from "./account-scope.mjs";
 import { rotateDiagnosticLog } from "./diagnostic-log.mjs";
@@ -38,6 +44,7 @@ import {
 import { userDataDirectoryFromArguments } from "./user-data-directory.mjs";
 import { PRINT_PDF_OPTIONS } from "./print-pdf.mjs";
 import { createAppWindowOpenHandler, isAllowedAppNavigation, isAllowedPrintPreviewUrl, isResourceDownloadUrl } from "./window-open-policy.mjs";
+import { createPermissionRequestHandler } from "./permission-policy.mjs";
 import { showWindow } from "./window-visibility.mjs";
 import { formatGlobalShortcutForHumans, globalShortcutAccelerator, globalShortcutAcceleratorsConflict, normalizeGlobalShortcutBinding, parseStoredGlobalShortcuts, replaceGlobalShortcut, toggleMainWindow } from "./global-shortcut.mjs";
 import { trayIconPath } from "./tray-icon.mjs";
@@ -70,7 +77,7 @@ import { normalizeUpdateProgress } from "./update-progress.mjs";
 import { inspectWindowsTaskbarShortcuts } from "./windows-taskbar-diagnostics.mjs";
 import { testPicGoConnection, createPicGoUploadQueue, uploadPicGoImage } from "./picgo.mjs";
 import { listImgBedChannels, testImgBedConnection, uploadImgBedImage } from "./imgbed.mjs";
-import { createPluginPublicNetworkRuntime } from "./plugin-public-network.mjs";
+import { createElectronPublicFetch, createPluginPublicNetworkRuntime } from "./plugin-public-network.mjs";
 import { createAiDirectRuntime } from "./ai-direct.mjs";
 import { chooseTrustedAcpPath, createAcpPathStore, validateTrustedAcpPath } from "./acp-path-store.mjs";
 import { createAcpHostRuntime, registerAcpIpc } from "./acp-host.mjs";
@@ -175,7 +182,12 @@ let rendererCrashDialogOpen = false;
 let rendererStartupFailureDialogOpen = false;
 let rendererStartupGuard = null;
 let rendererUnresponsiveTimer = null;
-const pluginPublicNetwork = createPluginPublicNetworkRuntime();
+const pluginPublicNetwork = createPluginPublicNetworkRuntime({
+  fetchPublic: createElectronPublicFetch({
+    request: (options) => net.request(options),
+    resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+  }),
+});
 const aiDirect = createAiDirectRuntime({
   fetchImpl: (url, init) => net.fetch(url, { ...init, credentials: "omit" }),
 });
@@ -1544,9 +1556,10 @@ const noteWindows = createNoteWindowController({
 
 // Note windows run the same app code as the main window and may use its
 // renderer features; account, instance and global settings stay main-only.
-const isAppRendererSender = (event) => (
-  event.sender === mainWindow?.webContents || noteWindows.isNoteWindowContents(event.sender)
-) && event.senderFrame === event.sender.mainFrame;
+const isAppWebContents = (contents) => Boolean(contents) && (
+  contents === mainWindow?.webContents || noteWindows.isNoteWindowContents(contents)
+);
+const isAppRendererSender = (event) => isAppWebContents(event.sender) && event.senderFrame === event.sender.mainFrame;
 
 const confirmMacInstallation = async () => {
   if (!app.isPackaged || process.platform !== "darwin" || existsSync(installationMarkerPath())) return;
@@ -1615,7 +1628,10 @@ const startApplication = async () => {
     if (result) return writeDiagnostic("windows.taskbar-shortcuts", result);
   }).catch((error) => { void writeDiagnostic("windows.taskbar-shortcuts-unavailable", { message: error.message }); });
   await writeFile(crashMarkerPath(), new Date().toISOString());
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionRequestHandler(createPermissionRequestHandler({
+    isAppWebContents,
+    getRendererUrl: desktopRendererEntryUrl,
+  }));
   registerDesktopAppProtocol();
   registerResourceProtocol();
   await preparePackagedRendererOrigin();
@@ -2325,6 +2341,33 @@ const startApplication = async () => {
     await wechatShare().finish(importId, success === true);
   });
   ipcMain.handle("desktop:retry-wechat-import", (_event, importId) => wechatShare().retry(importId));
+  const macShareExtension = {
+    platform: process.platform,
+    packaged: app.isPackaged,
+    executablePath: process.execPath,
+    exists: existsSync,
+    execFile,
+  };
+  ipcMain.handle("desktop:wechat-share-extension-status", (event) => {
+    if (!isAppRendererSender(event)) return "unavailable";
+    return macShareExtensionStatus(macShareExtension);
+  });
+  ipcMain.handle("desktop:claim-wechat-share-setup", async (event) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return false;
+    const window = mainWindow;
+    if (!window.isFocused()) return false;
+    await macShareExtensionRegistration;
+    return claimMacShareExtensionSetup(macShareExtension, {
+      markerPath: join(app.getPath("userData"), "wechat-share-setup-shown"),
+      writeFile,
+      canShow: () => !window.isDestroyed() && window.isFocused(),
+    });
+  });
+  ipcMain.handle("desktop:open-wechat-share-settings", async (event) => {
+    if (!isAppRendererSender(event) || !hasMacShareExtension(macShareExtension)) return false;
+    await shell.openExternal(macShareExtensionSettingsUrl(process.getSystemVersion()));
+    return true;
+  });
   ipcMain.handle("desktop:remove-staged-resource", async (_event, id) => {
     if (!isSafeResourceId(id)) throw new Error("Invalid staged resource id");
     const directory = stagedResourceDirectory();
@@ -2337,25 +2380,19 @@ const startApplication = async () => {
     ]);
   });
 
+  const macShareExtensionRegistration = registerMacShareExtension(macShareExtension).then((registered) => {
+    if (registered) void writeDiagnostic("share-extension.registered");
+  }).catch((error) => {
+    void writeDiagnostic("share-extension.register-failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  });
   await createWindow({ show: !startHidden });
   // Inspecting and ejecting mounted disk images invokes macOS command-line
   // tools and may take several seconds. Keep that maintenance off the
   // user-visible critical path so the first installed launch opens promptly.
   await ejectMountedMacInstallers();
   await confirmMacInstallation();
-  void enableMacShareExtension({
-    platform: process.platform,
-    packaged: app.isPackaged,
-    executablePath: process.execPath,
-    exists: existsSync,
-    execFile,
-  }).then((result) => {
-    if (result.enabled) void writeDiagnostic("share-extension.enabled");
-  }).catch((error) => {
-    void writeDiagnostic("share-extension.enable-failed", {
-      message: error instanceof Error ? error.message : String(error),
-    });
-  });
   void registerWindowsShareMenu({
     platform: process.platform,
     packaged: app.isPackaged,
