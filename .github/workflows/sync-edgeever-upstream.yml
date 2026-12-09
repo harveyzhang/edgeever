@@ -110,6 +110,7 @@ jobs:
       - name: Complete regression suite (also runs for unchanged versions)
         if: matrix.task == 'tests'
         run: |
+          node --test scripts/fork-update/monitor.test.mjs scripts/fork-update/monitor-notify.test.mjs scripts/fork-update/monitor-worker.test.mjs
           node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs scripts/fork-update/product-tests.test.mjs
           node scripts/fork-update/run-product-tests.mjs
 

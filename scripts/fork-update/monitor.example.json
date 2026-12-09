@@ -1,0 +1,13 @@
+{
+  "name": "edgeever-update-monitor",
+  "main": "monitor-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "triggers": { "crons": ["11,26,41,56 * * * *"] },
+  "kv_namespaces": [{ "binding": "STATE", "id": "REPLACE_WITH_DEDICATED_NAMESPACE_ID" }],
+  "send_email": [{ "name": "EMAIL", "destination_address": "owner@example.com", "allowed_sender_addresses": ["monitor@example.com"] }],
+  "vars": {
+    "WATCH_CONFIG": "{\"repo\":\"owner/deployment\",\"upstream\":\"owner/upstream\",\"workflow\":\"sync-edgeever-upstream.yml\",\"origin\":\"https://notes.example.com\",\"activatedAt\":\"2026-12-01T00:00:00Z\",\"tokenExpiresAt\":null,\"tokenExpiryVerified\":false,\"emailFrom\":\"monitor@example.com\",\"emailTo\":\"owner@example.com\",\"testNotificationId\":\"initial-delivery-test\"}"
+  }
+}

@@ -1,5 +1,9 @@
 # Automatic verified Fork deployment
 
+Independent failure, missed-schedule and credential-expiry monitoring:
+[deployment and verification](monitor.README.md). Configure it separately;
+the update workflow does not activate the monitor or deliver notifications itself.
+
 Every hour, the scheduled workflow discovers the latest official stable v2
 release, fixes its exact upstream commit and prepares a candidate with the trusted
 Fork updater. With `EDGEEVER_AUTO_UPDATE_ENABLED=true`, both verification jobs must
