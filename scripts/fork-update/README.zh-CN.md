@@ -1,10 +1,12 @@
 # Fork 全自动验证与部署
 
-定时工作流每六小时发现原作者最新正式 v2 版本，固定其完整上游提交，并用可信
+定时工作流每小时发现原作者最新正式 v2 版本，固定其完整上游提交，并用可信
 Fork 更新器准备候选。开启 `EDGEEVER_AUTO_UPDATE_ENABLED=true` 后，两组检查
 全部通过才推送 `main` 并触发 Cloudflare 构建，**不再逐版本请求批准**。候选
 未变化时不创建提交、不重复构建。GitHub 定时触发可能延迟，长期不活跃的公共
-Fork 定时任务也可能被平台暂停。
+Fork 定时任务也可能被平台暂停。每小时重试配合无变化不部署，可以缩短单次
+漏触发的影响；这不等于独立调度兜底或可用性保证。运行历史应区分调度、检查
+和生产部署失败；手动 auto 与定时运行执行相同闸门。
 
 ## 配置与模式
 
@@ -33,8 +35,13 @@ Fork main 并发变化检查。候选 job 不持有写权限或 CF 部署凭据�
 执行可信更新器并普通推送。候选不能替换更新器、对应测试或工作流。
 
 检查失败阻止发布，当前生产保持原版本。更新器不会自动修补任意上游代码或
-忽略失败检查；上游官方工作流变化时，保留在 Fork 中的工作流及契约测试可能
-需要审阅维护。不要用 Sync fork 绕过检查。
+忽略失败检查。上游测试及辅助脚本随所选正式版同步；可执行的
+`.github/workflows` 和可信更新器保持保护。`run-product-tests.mjs` 仅在只读
+测试 runner 上将该版上游工作流作为完整测试套件的数据夹具，不改变产品代码、
+测试或依赖，不吞掉任何失败；结束后恢复并校验精确候选索引及工作树。候选
+lint、类型和构建不使用此夹具，可信更新器回归单独运行。上游工作流不会发布，
+不跳过测试，也不需要新增 workflow 写权限令牌，从结构上避免新版配套断言
+误测 Fork 的旧打包工作流。不要用 Sync fork 绕过检查。
 
 已审阅的临时修复放在可信更新器 `candidate-fixes.mjs`，按完整上游 SHA 和文件
 修复前后 SHA-256 精确匹配，再纳入候选树验证。当前仅针对 v2.38.0 的插件撤销
@@ -50,6 +57,6 @@ GitHub 与 Cloudflare 执行更新，不依赖本机常开。
 测试：
 
 ```sh
-node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs
+node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs scripts/fork-update/product-tests.test.mjs
 bun test scripts/fork-update/gate.test.mjs scripts/fork-update/prepare.test.mjs scripts/verify-upstream-target.test.mjs tests/deployment-entrypoints.test.ts scripts/docker-release.test.mjs
 ```

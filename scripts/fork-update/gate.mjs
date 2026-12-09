@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareUpstreamSync } from "../prepare-upstream-sync.mjs";
+import { prepareCandidate } from "./prepare-candidate.mjs";
 import { verifyUpstreamTarget } from "../verify-upstream-target.mjs";
 import { publicationPlan, validateRecordedTarget } from "./policy.mjs";
 import { applyCandidateFixes } from "./candidate-fixes.mjs";
@@ -45,7 +45,7 @@ function prepare(base, target, tag) {
   // Applied migrations are immutable; a migration rewrite needs separate review.
   const changedMigrations = git("diff", "--name-only", "--diff-filter=MD", base, target, "--", "migrations");
   if (changedMigrations) throw new Error(`Existing migrations changed: ${changedMigrations}`);
-  prepareUpstreamSync({ alignMode: "snapshot", baseRevision: base, targetRevision: target, allowUnchanged: true });
+  prepareCandidate({ baseRevision: base, targetRevision: target, allowUnchanged: true });
   const repaired = applyCandidateFixes({ cwd: process.cwd(), targetCommit: target });
   if (repaired.length) {
     git("add", "--", ...repaired);

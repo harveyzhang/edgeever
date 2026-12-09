@@ -4,7 +4,7 @@ name: Verify and promote upstream
 # Cloudflare credentials stay in Workers Builds, never in candidate test jobs.
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "37 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -109,7 +109,9 @@ jobs:
           bun run db:migrate:local
       - name: Complete regression suite (also runs for unchanged versions)
         if: matrix.task == 'tests'
-        run: bun run test
+        run: |
+          node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs scripts/fork-update/product-tests.test.mjs
+          node scripts/fork-update/run-product-tests.mjs
 
   publish:
     needs: [resolve, verify]

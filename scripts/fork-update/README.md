@@ -1,11 +1,15 @@
 # Automatic verified Fork deployment
 
-Every six hours, the scheduled workflow discovers the latest official stable v2
+Every hour, the scheduled workflow discovers the latest official stable v2
 release, fixes its exact upstream commit and prepares a candidate with the trusted
 Fork updater. With `EDGEEVER_AUTO_UPDATE_ENABLED=true`, both verification jobs must
 succeed before the candidate is pushed to `main` and Cloudflare builds it. No
 per-release approval is required. Unchanged candidates create no commit or build.
-GitHub schedules may be delayed and inactive public Fork schedules may be paused.
+GitHub schedules may be delayed or dropped, and inactive public Fork schedules
+may be paused. Hourly retries and the unchanged-candidate check limit the impact
+of one missed run; this is not an independent scheduler or an availability SLA.
+Use the workflow run history to distinguish scheduling, verification and production
+failures. A manual `auto` run uses the same gate, not a bypass.
 
 ## Setup and modes
 
@@ -41,8 +45,16 @@ updater, its tests and workflows cannot be replaced by the upstream candidate.
 
 Failed tests block publication and retain the current production version. The
 updater does not repair arbitrary upstream code or ignore checks to get a release
-through. Reviewed official-only workflows and their contract tests may need
-maintenance when upstream changes them. Do not use Sync fork to bypass checks.
+through. Upstream tests and helper scripts are synchronized with the selected release.
+The executable `.github/workflows` directory and this trusted updater remain
+frozen. `run-product-tests.mjs` supplies the selected release's workflows as
+data fixtures for the complete upstream suite on a read-only test runner. It
+changes no product code, tests or dependencies, propagates every failure, then
+restores and verifies the exact candidate index and working tree. Candidate
+lint, types and builds run without this fixture; trusted updater regressions run
+separately. No upstream workflow is published, no test is skipped, and no token
+with workflow-write scope is required. This separation prevents upstream
+packaging assertions from testing stale Fork workflows. Do not use Sync fork to bypass checks.
 
 Reviewed temporary repairs live in trusted `candidate-fixes.mjs`, pinned to the
 full upstream commit and both source/result SHA-256 digests before entering the
@@ -64,6 +76,6 @@ without the local computer being online.
 Tests:
 
 ```sh
-node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs
+node --test scripts/fork-update/policy.test.mjs scripts/fork-update/publication.test.mjs scripts/fork-update/verify-production.test.mjs scripts/fork-update/candidate-fixes.test.mjs scripts/fork-update/product-tests.test.mjs
 bun test scripts/fork-update/gate.test.mjs scripts/fork-update/prepare.test.mjs scripts/verify-upstream-target.test.mjs tests/deployment-entrypoints.test.ts scripts/docker-release.test.mjs
 ```
