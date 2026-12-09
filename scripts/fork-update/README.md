@@ -58,8 +58,10 @@ packaging assertions from testing stale Fork workflows. Do not use Sync fork to 
 
 Reviewed temporary repairs live in trusted `candidate-fixes.mjs`, pinned to the
 full upstream commit and both source/result SHA-256 digests before entering the
-verified candidate tree. The only current repair removes an unnecessary array
-copy in the v2.38.0 plugin revocation loop. Other commits receive no repair and
+verified candidate tree. Current repairs remove an unnecessary array copy in the
+v2.38.0 plugin revocation loop and restore the desktop bridge and both timer globals
+after the v2.47.0 LinkeDOM settings tests. The latter fixes cross-file environment
+leakage without changing product code or dropping assertions. Other commits receive no repair and
 unexpected source contents fail closed. Resolve, verify and publish reconstruct
 the same repaired tree; all lint, type, build and test checks remain required.
 This is not permission to auto-fix arbitrary upstream code. Future releases

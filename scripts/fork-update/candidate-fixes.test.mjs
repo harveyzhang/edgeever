@@ -52,3 +52,14 @@ test("the pinned release cannot write a changed file or follow a symlink", () =>
     assert.equal(readFileSync(outside, "utf8"), before);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
+
+test("the desktop cleanup repair rejects an unreviewed v2.47.0 fixture", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "candidate-cleanup-"));
+  try {
+    const file = join(cwd, "apps/web/src/components/settings/DesktopAcpAgentCard.test.mjs");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "// changed upstream test fixture\n");
+    assert.throws(() => applyCandidateFixes({ cwd, targetCommit: "e88b99c3754eab20ba8e29a98648fd778686c5a6" }), /source hash/);
+    assert.equal(readFileSync(file, "utf8"), "// changed upstream test fixture\n");
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
