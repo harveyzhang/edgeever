@@ -440,25 +440,67 @@ describe("Cloudflare deployment entrypoints", () => {
     }
   });
 
-  test("regression runner keeps isolated integration suites and E2E exclusions", () => {
-    const bunConfig = Bun.TOML.parse(readRepositoryFile("bunfig.toml")) as { test: { pathIgnorePatterns: string[] } };
-    const scripts = JSON.parse(readRepositoryFile("package.json")).scripts as Record<string, string>;
+  test("deployed repositories receive guarded daily upstream updates", () => {
+    const workflow = readRepositoryFile(".github/workflows/sync-edgeever-upstream.yml");
+    const bunConfig = Bun.TOML.parse(readRepositoryFile("bunfig.toml")) as {
+      test: { pathIgnorePatterns: string[] };
+    };
+    const packageJson = JSON.parse(readRepositoryFile("package.json"));
+    const scripts = packageJson.scripts as Record<string, string>;
+
+    expect(workflow).toContain("github.repository != 'tianma-if/edgeever'");
+    expect(workflow).toContain("UPSTREAM_REPOSITORY: tianma-if/edgeever");
+    expect(workflow).toContain("Require a GitHub Fork");
+    expect(workflow).toContain(".fork");
+    expect(workflow).toContain("EDGE_EVER_UPDATE_CHANNEL");
+    expect(workflow).toContain("stable)");
+    expect(workflow).toContain("edge)");
+    expect(workflow).toContain("FORCE_REDEPLOY: ${{ github.event_name == 'workflow_dispatch' }}");
+    expect(workflow).not.toContain("force_redeploy:");
+    expect(workflow).toContain("bun run db:migrate:local");
     expect(bunConfig.test.pathIgnorePatterns).toContain("tests/e2e/**");
     expect(scripts.test).toBe("bun run test:bulk && bun run test:integration");
     for (const pattern of bunConfig.test.pathIgnorePatterns) {
       expect(scripts["test:bulk"]).toContain(`--path-ignore-patterns='${pattern}'`);
     }
+    expect(scripts["test:bulk"]).toContain("--path-ignore-patterns='apps/api/src/table-storage-migration.integration.test.mjs'");
     expect(scripts["test:bulk"]).toContain("apps/api/src/companion-learning.test.mjs");
     expect(scripts["test:bulk"]).toContain("apps/api/src/resource-upload-integration.test.mjs");
     expect(scripts["test:bulk"]).toContain("apps/desktop/src/main/workbuddy-auth.test.mjs");
     expect(scripts["test:bulk"]).toContain("apps/desktop/src/main/acp-cleanup.test.mjs");
-    // New isolated suites may be prepended without removing the existing ones.
-    expect(scripts["test:integration"]).toContain(
-      "bun test apps/api/src/companion-learning.test.mjs apps/api/src/resource-upload-integration.test.mjs && bun test --cwd apps/desktop src/main/workbuddy-auth.test.mjs src/main/acp-cleanup.test.mjs",
+    expect(scripts["test:integration"]).toBe(
+      "bun test apps/api/src/table-storage-migration.integration.test.mjs && bun test apps/api/src/companion-learning.test.mjs apps/api/src/resource-upload-integration.test.mjs && bun test --cwd apps/desktop src/main/workbuddy-auth.test.mjs src/main/acp-cleanup.test.mjs",
     );
-    for (const match of scripts["test:bulk"].matchAll(/--path-ignore-patterns='([^']+\.test\.[cm]?[jt]s)'/g)) {
-      expect(scripts["test:integration"]).toContain(match[1].replace(/^apps\/desktop\//, ""));
-    }
+    expect(workflow).toContain("bun run test");
+    expect(workflow.match(/if: steps\.upstream\.outputs\.align_mode == 'merge'/g)).toHaveLength(2);
+    expect(workflow).toContain("git push origin HEAD:main");
+    expect(workflow).not.toContain("git push --force-with-lease origin HEAD:main");
+    expect(workflow).not.toContain("git reset --hard");
+    expect(workflow).toContain("scripts/prepare-upstream-sync.mjs");
+    expect(workflow).toContain("':(exclude).github/workflows/**'");
+    expect(workflow).toContain("planner_path");
+    expect(workflow).toContain('if [ "${align_mode}" = "reset" ]');
+    expect(workflow).toContain("Refusing to publish an update that changes the downstream updater");
+    expect(workflow).toContain("content_matches_target");
+    expect(workflow).toContain("already_on_target");
+    expect(workflow).toContain("fork_mode=mirror");
+    expect(workflow).toContain("GITHUB_STEP_SUMMARY");
+    expect(workflow).toContain("name: Sync Fork and trigger deployment");
+    expect(workflow).toContain("name: Report result / 输出结果");
+    expect(workflow).toContain("::notice title=Manual redeploy / 手动重新部署");
+    expect(workflow).toContain("PUBLISH_OUTCOME: ${{ steps.publish.outcome }}");
+    expect(workflow).toContain("DEPLOY_TRIGGER_OUTCOME: ${{ steps.deploy.outcome }}");
+    expect(workflow).toContain("| Git publish / Git 发布 |");
+    expect(workflow).toContain("| Deployment trigger / 部署触发 |");
+    expect(workflow).toContain("| Live deployment / 线上部署 |");
+    expect(workflow).toContain("Not verified by this workflow / 本工作流未验证");
+    expect(workflow).toContain("EDGE_EVER_CLOUDFLARE_DEPLOY_HOOK_URL");
+    expect(workflow).toContain("EDGE_EVER_PRESERVE_FORK_CHANGES");
+    expect(workflow).toContain("PRESERVE_FORK_CHANGES");
+    expect(workflow).not.toContain("upstream_merge_base");
+    expect(workflow).not.toContain("local_app_changes");
+    expect(workflow).toContain("scripts/upstream-sync-plan.mjs");
+    expect(workflow).toContain("Prefer this workflow over GitHub **Sync fork**");
   });
 
   test("forks skip every workflow job except upstream updates", () => {
@@ -807,8 +849,8 @@ describe("Cloudflare deployment entrypoints", () => {
   test("public deployment documentation exposes only Fork and Agent paths", () => {
     const englishReadme = readRepositoryFile("README.md");
     const chineseReadme = readRepositoryFile("README.zh-CN.md");
-    const traditionalChineseReadme = readRepositoryFile("README.zh-TW.md");
-    const japaneseReadme = readRepositoryFile("README.ja.md");
+    const traditionalChineseReadme = readRepositoryFile("docs/readme/README.zh-TW.md");
+    const japaneseReadme = readRepositoryFile("docs/readme/README.ja.md");
 
     expect(englishReadme).not.toContain("deploy.workers.cloudflare.com");
     expect(englishReadme).not.toContain("Option C: Manual Deployment");

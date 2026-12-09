@@ -2,14 +2,10 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const protectedUpdaterPaths = [
+const protectedUpdaterPaths = [
   ".github/workflows",
   "scripts/prepare-upstream-sync.mjs",
   "scripts/upstream-sync-plan.mjs",
-  "scripts/verify-upstream-target.mjs",
-  "scripts/verify-upstream-target.test.mjs",
-  "scripts/fork-update",
-  "tests/deployment-entrypoints.test.ts",
 ];
 
 function runGit(arguments_, { allowFailure = false, cwd = process.cwd() } = {}) {
@@ -99,7 +95,9 @@ function prepareSnapshot(cwd, baseCommit, targetCommit) {
       targetCommit,
       "--",
       ".",
-      ...protectedUpdaterPaths.map((path) => `:(exclude)${path}`),
+      ":(exclude).github/workflows/**",
+      ":(exclude)scripts/prepare-upstream-sync.mjs",
+      ":(exclude)scripts/upstream-sync-plan.mjs",
     ],
     { allowFailure: true, cwd },
   );
@@ -208,7 +206,6 @@ export function prepareUpstreamSync({
   baseRevision = "HEAD",
   cwd = process.cwd(),
   targetRevision,
-  allowUnchanged = false,
 }) {
   if (!targetRevision) throw new Error("targetRevision is required");
   if (!new Set(["merge", "snapshot"]).has(alignMode)) {
@@ -231,7 +228,7 @@ export function prepareUpstreamSync({
   }
 
   requireNoUpdaterChanges(cwd, baseCommit);
-  if (!allowUnchanged) requirePreparedChanges(cwd, baseCommit);
+  requirePreparedChanges(cwd, baseCommit);
 
   return { alignMode, baseCommit, targetCommit };
 }

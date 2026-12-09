@@ -1,41 +1,32 @@
 {
-  "version": "2.39.0",
+  "version": "2.47.0",
   "changes": {
     "en-US": [
-      "Added native Chinese word segmentation and relaxed multi-term matching to note search, improving recall for multi-word and out-of-order queries while reducing D1 row reads.",
-      "Added spreadsheet import to \"Import from other apps\" on Web and desktop, letting you preview CSV and XLSX worksheets, confirm headers and field types, and import them as editable table notes. Thanks to @sivdead (#955).",
-      "Added download counts, update timestamps, and sorting to the plugin marketplace, switched community plugin submissions to a prefilled GitHub PR workflow, and unified official plugin author metadata.",
-      "Added theme manifest support for styling rich-text code block backgrounds, text colors, and syntax palettes independently, enabling dark code blocks inside light themes. Thanks to @JeffordCong (#951).",
-      "Upgraded the theme customization API and semantic theme runtime with improved marketplace theme previews and multi-window theme synchronization on desktop.",
-      "Added automatic scroll tracking to the pinned note table of contents and public share page outline on Web so the active section stays in view while reading. Thanks to @tankle0 (#959).",
-      "Fixed Cloudflare R2 resource downloads returning corrupted responses due to a R2ObjectBody.blob() property collision, restoring image previews, post-refresh image loading, and resource downloads.",
-      "Fixed whiteboard notes dropping trailing edits when switching or closing notes, stale sync bases, and desktop scene cache errors.",
-      "Fixed Web AI assistant tool calls failing on plain HTTP non-secure origins when crypto.randomUUID is unavailable and narrowed CORS error classification to avoid false positives.",
-      "Fixed vertical misalignment between task list checkboxes and text in the iOS editor."
+      "Added OpenCode as a built-in local ACP agent on desktop with cross-platform executable discovery across common installation methods and EdgeEver note-access MCP integration. Thanks to @springeye (#976).",
+      "Remember sort preferences per notebook on the current client and order numbered note titles naturally across numeric sections (such as 1.2 before 1.10) and common Chinese numerals; after applying database migrations through 0114, existing notes backfill the natural title index automatically in the background. Thanks to @sivdead (#1010).",
+      "Added a 'Wide content' reading toggle on public share pages and public notebook sites to expand note body width across the available space between navigation rails on wide screens or zoomed-out views. Thanks to @sivdead (#1009).",
+      "Added an 'Open with' action for mobile note attachments to open cached files such as large PDFs directly in external system readers and apps.",
+      "Surface sanitized AI gateway error reasons instead of bare HTTP status codes across model discovery, connection checks, direct generation, AI sidebar chat diagnostics, and speech transcription. Thanks to @springeye (#1013).",
+      "Fixed mobile note creation losing or delaying shared and newly uploaded images or attachments by persisting materialized notes immediately with automatic save status feedback and background recovery.",
+      "Fixed authentication bookkeeping timestamp updates failing entire requests with HTTP 500 when database writes are rejected (such as when D1 free-tier daily row-write quota is exhausted). Thanks to @solider245 (#1007)."
     ],
     "zh-CN": [
-      "优化笔记搜索体验，新增原生中文分词与多词宽松匹配，改善中文多词与乱序检索召回并降低 D1 行读取消耗。",
-      "Web 与桌面端的「从其他应用导入」新增电子表格导入入口，支持将 CSV 与 XLSX 工作表预览、确认表头与字段类型后导入为可编辑的多维表格笔记。感谢 @sivdead（#955）。",
-      "插件市场新增下载量、更新时间展示与多种排序方式，社区插件提交改为自动预填 GitHub PR 流程，并统一官方插件作者信息展示。",
-      "主题清单现支持独立配置富文本代码块背景色、文字色与语法高亮方案，便于在浅色主题中搭配深色代码块。感谢 @JeffordCong（#951）。",
-      "升级主题定制 API 与语义化主题运行时，支持插件市场主题预览与桌面多窗口间的主题状态同步。",
-      "Web 端笔记正文右侧固定目录与笔记分享页目录现支持随内容区域阅读进度自动滚动高亮。感谢 @tankle0（#959）。",
-      "修复 Cloudflare R2 后端因 R2ObjectBody.blob() 方法名冲突导致图片预览、刷新后图片加载及资源下载返回异常内容的问题。",
-      "修复白板编辑切换或关闭笔记时可能丢失尾部改动、同步基线错位以及桌面端场景缓存异常的问题。",
-      "修复明文 HTTP 非安全上下文下因缺少 crypto.randomUUID 导致网页版 AI 助手工具调用失败并被误报为 CORS 错误的问题。",
-      "修复 iOS 端任务列表勾选框与文字显示错行的问题。"
+      "桌面端新增内置本地 ACP Agent「OpenCode」，支持自动识别各平台常见安装路径并为会话接入 EdgeEver 笔记访问能力。感谢 @springeye（#976）。",
+      "支持按笔记本独立记忆当前客户端的排序偏好，标题排序支持阿拉伯数字章节（如 1.2、1.10）与常见中文序号按数值自然排序；升级并应用截至 0114 的数据库迁移后，既有笔记会在后台自动完成排序索引回填。感谢 @sivdead（#1010）。",
+      "公开分享页与公开笔记本站点新增「加宽正文」阅读开关，开启后可在宽屏或浏览器缩小显示时充分利用两侧导航之间的阅读空间。感谢 @sivdead（#1009）。",
+      "移动端附件操作菜单新增「用其他应用打开」入口，支持复用本地缓存将大体积 PDF 等附件直接交给系统阅读器或外部应用打开。",
+      "AI 模型服务请求失败时提取并脱敏展示网关返回的具体错误原因（覆盖模型列表拉取、连通性测试、直连生成、AI 侧边栏对话与语音转写），避免仅显示裸 HTTP 状态码。感谢 @springeye（#1013）。",
+      "修复移动端新建笔记时系统分享导入或新上传的图片与附件未及时落盘的问题，上传后立即创建并自动保存笔记，同时准确展示保存状态并在切后台时兜底恢复资源引用。",
+      "修复认证过程中刷新令牌或会话最近使用时间写入失败（如 D1 免费版每日写入配额耗尽）时导致只读等正常请求返回 500 错误的问题。感谢 @solider245（#1007）。"
     ],
     "ja": [
-      "ノート検索にネイティブの中国語分かち書きと複数語の柔軟な一致を追加し、複数キーワードや順不同での検索精度を高めつつ D1 の行読み取り負荷を軽減しました。",
-      "Web 版とデスクトップ版の「他のアプリからインポート」にスプレッドシート取り込みを追加し、CSV / XLSX シートのプレビューと列・型確認を経て編集可能なテーブルノートとしてインポートできるようになりました。@sivdead（#955）に感謝します。",
-      "プラグインマーケットプレイスにダウンロード数・更新日時の表示と並び替え機能を追加し、コミュニティプラグイン申請を事前入力済みの GitHub PR フローへ刷新するとともに、公式プラグインの作者表示を統一しました。",
-      "テーママニフェストでリッチテキストのコードブロック背景色・文字色・シンタックスハイライトを個別に指定できるようになり、ライトテーマ内でダークなコードブロックを構成可能になりました。@JeffordCong（#951）に感謝します。",
-      "テーマカスタマイズ API とセマンティックテーマランタイムを強化し、マーケットプレイスのテーマプレビュー表示とデスクトップ複数ウィンドウ間のテーマ同期に対応しました。",
-      "Web 版ノートの固定目次と公開共有ページの目次が、本文のスクロール位置に合わせて自動追従するようになりました。@tankle0（#959）に感謝します。",
-      "Cloudflare R2 環境で R2ObjectBody.blob() メソッド名の衝突により画像プレビュー・再読み込み後の画像表示・リソース取得が壊れる不具合を修正しました。",
-      "ホワイトボード編集時にノート切り替えや終了で直前の変更が失われる問題、同期ベースのずれ、およびデスクトップ版のシーンキャッシュ不具合を修正しました。",
-      "平文 HTTP の非セキュア環境で crypto.randomUUID が利用できず Web 版 AI アシスタントのツール呼び出しが失敗し CORS エラーと誤判定される問題を修正しました。",
-      "iOS 版エディタでタスクリストのチェックボックスとテキストが縦方向にずれて表示される不具合を修正しました。"
+      "デスクトップ版に組み込みのローカル ACP エージェントとして「OpenCode」を追加し、主要なインストール経路の自動検出と EdgeEver ノートアクセス連携に対応しました。@springeye（#976）に感謝します。",
+      "現在のクライアントでノートブックごとに並び順設定を記憶できるようになり、番号付きタイトル（1.2 と 1.10 などの章番号や一般的な漢数字の序数）の自然順ソートに対応しました（0114 までのデータベースマイグレーション適用後、既存ノートの索引はバックグラウンドで自動構築されます）。@sivdead（#1010）に感謝します。",
+      "公開共有ページと公開ノートブックサイトに「本文を広げる」表示切り替えを追加し、ワイド画面や縮小表示時にナビゲーション間のスペースを広く使えるようにしました。@sivdead（#1009）に感謝します。",
+      "モバイル版の添付ファイル操作メニューに「他のアプリで開く」を追加し、大容量 PDF などのキャッシュ済みファイルを外部リーダーやシステムアプリで直接開けるようにしました。",
+      "AI プロバイダーのリクエスト失敗時に HTTP ステータスコードだけでなく、ゲートウェイから返されたエラー理由を機密情報を伏せた上で表示するようにしました（モデル一覧取得・接続テスト・直接生成・AI サイドバーチャット・音声文字起こしに対応）。@springeye（#1013）に感謝します。",
+      "モバイル版での新規ノート作成時に共有インポートや新規アップロードした画像・添付ファイルが即時保存されない問題を修正し、アップロード完了後の即時保存・保存ステータス表示・バックグラウンド切り替え時の参照保護に対応しました。",
+      "認証時の最終使用日時更新の書き込みが失敗した際（D1 無料枠の日次書き込み上限到達時など）に、読み取り専用を含むリクエスト全体が HTTP 500 エラーになる問題を修正しました。@solider245（#1007）に感謝します。"
     ]
   }
 }

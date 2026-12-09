@@ -1792,6 +1792,16 @@ html[data-edgeever-extension-theme] body {
   margin: 0 0 1rem;
 }
 
+.ProseMirror .edgeever-code-actions {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .ProseMirror .edgeever-code-copy-button {
   position: absolute;
   top: 0.45rem;
@@ -1811,8 +1821,32 @@ html[data-edgeever-extension-theme] body {
   transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
+.ProseMirror .edgeever-code-actions .edgeever-code-copy-button {
+  position: static;
+  top: auto;
+  right: auto;
+}
+
+.ProseMirror .edgeever-code-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(var(--slate-300-rgb) / 0.7);
+  border-radius: 6px;
+  padding: 0.28rem 0.35rem;
+  background: rgb(255 255 255 / 0.88);
+  backdrop-filter: blur(6px);
+  color: #475569;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
 .ProseMirror .edgeever-code-copy-button:hover,
-.ProseMirror .edgeever-code-copy-button:focus-visible {
+.ProseMirror .edgeever-code-copy-button:focus-visible,
+.ProseMirror .edgeever-code-menu-button:hover,
+.ProseMirror .edgeever-code-menu-button:focus-visible {
   border-color: #1a1d21;
   color: #1a1d21;
   background: rgb(255 255 255 / 0.96);
@@ -1830,7 +1864,7 @@ html[data-edgeever-extension-theme] body {
   font-family: var(--edgeever-theme-font-mono, "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
   font-size: 0.875em;
   white-space: pre;
-  padding-right: 5.5rem;
+  padding-right: 6.75rem;
   box-shadow: 0 1px 2px rgb(var(--slate-900-rgb) / 0.03);
 }
 
@@ -2863,6 +2897,15 @@ html[data-edgeever-extension-theme] body {
   box-shadow: 0 1px 3px rgb(var(--slate-900-rgb) / 0.03);
 }
 
+/* Keep large tables editable in the DOM without laying out off-screen cells
+   during every editor measurement. Printing needs the full table height. */
+@media screen {
+  .edgeever-note-rich-editor .tableWrapper:has(> table > tbody > tr:nth-child(100)) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 100vh;
+  }
+}
+
 .ProseMirror table,
 .markdown-content table {
   width: 100%;
@@ -2885,22 +2928,10 @@ html[data-edgeever-extension-theme] body {
 .ProseMirror table:has(> colgroup > col:first-child:nth-last-child(-n+8)),
 .markdown-content table:not(:has(colgroup)),
 .markdown-content table:has(> colgroup > col:first-child:nth-last-child(-n+8)) {
+  --mobile-table-column-width: initial;
   table-layout: auto;
   width: 100%;
   min-width: 100%;
-}
-
-.ProseMirror table:not(:has(colgroup)) th,
-.ProseMirror table:not(:has(colgroup)) td,
-.ProseMirror table:has(> colgroup > col:first-child:nth-last-child(-n+8)) th,
-.ProseMirror table:has(> colgroup > col:first-child:nth-last-child(-n+8)) td,
-.markdown-content table:not(:has(colgroup)) th,
-.markdown-content table:not(:has(colgroup)) td,
-.markdown-content table:has(> colgroup > col:first-child:nth-last-child(-n+8)) th,
-.markdown-content table:has(> colgroup > col:first-child:nth-last-child(-n+8)) td {
-  width: auto;
-  min-width: 0;
-  max-width: none;
 }
 
 /* Release colgroup columns from the fixed variable width as well */
@@ -2916,7 +2947,7 @@ html[data-edgeever-extension-theme] body {
 .markdown-content td {
   position: relative;
   width: var(--mobile-table-column-width, auto);
-  min-width: var(--mobile-table-column-width, 3.5rem);
+  min-width: var(--mobile-table-column-width, 0);
   max-width: var(--mobile-table-column-width, none);
   border: 0;
   border-right: 1px solid rgb(var(--slate-200-rgb) / 0.8);
@@ -2980,6 +3011,7 @@ html[data-edgeever-extension-theme] body {
 @media (min-width: 768px) {
   .ProseMirror table:not(:has(> colgroup > col:first-child:nth-last-child(n+5))),
   .markdown-content table:not(:has(> colgroup > col:first-child:nth-last-child(n+5))) {
+    --mobile-table-column-width: initial;
     width: 100%;
     table-layout: auto;
   }
@@ -2988,15 +3020,6 @@ html[data-edgeever-extension-theme] body {
   .markdown-content table:not(:has(> colgroup > col:first-child:nth-last-child(n+5))) col {
     width: auto !important;
     min-width: 0 !important;
-  }
-
-  .ProseMirror table:not(:has(> colgroup > col:first-child:nth-last-child(n+5))) th,
-  .ProseMirror table:not(:has(> colgroup > col:first-child:nth-last-child(n+5))) td,
-  .markdown-content table:not(:has(> colgroup > col:first-child:nth-last-child(n+5))) th,
-  .markdown-content table:not(:has(> colgroup > col:first-child:nth-last-child(n+5))) td {
-    width: auto;
-    min-width: 0;
-    max-width: none;
   }
 }
 
@@ -3090,14 +3113,17 @@ html[data-edgeever-extension-theme] body {
   color: var(--edgeever-theme-code-block-text, hsl(var(--foreground)));
 }
 
-:root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-copy-button {
+:root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-copy-button,
+:root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-menu-button {
   border-color: rgb(255 255 255 / 0.16);
   background: rgb(24 27 34 / 0.86);
   color: #cbd5e1;
 }
 
 :root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-copy-button:hover,
-:root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-copy-button:focus-visible {
+:root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-copy-button:focus-visible,
+:root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-menu-button:hover,
+:root:is(.dark:not([data-edgeever-code-highlight]), [data-edgeever-code-highlight="dark"]) .ProseMirror .edgeever-code-menu-button:focus-visible {
   border-color: var(--brand-green);
   color: var(--brand-green-text);
   background: rgb(36 40 50 / 0.96);

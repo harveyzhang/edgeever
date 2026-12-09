@@ -10,7 +10,7 @@ import { enUS, zhCN } from "@edgeever/shared/i18n";
 import { AI_SIDEBAR_ADAPTER_KEY, AI_SIDEBAR_ADAPTER_PATH_KEY, AI_SIDEBAR_SOURCE_KEY } from "@/lib/desktop-acp";
 import { DesktopAcpAgentCard } from "./DesktopAcpAgentCard.tsx";
 
-const globals = ["window", "document", "localStorage", "Event", "Node", "HTMLElement", "IS_REACT_ACT_ENVIRONMENT"];
+const globals = ["window", "document", "localStorage", "Event", "Node", "HTMLElement", "IS_REACT_ACT_ENVIRONMENT", "edgeeverDesktop", "setInterval", "clearInterval"];
 const originals = new Map(globals.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 let root;
 
@@ -346,6 +346,82 @@ test("Antigravity mode toggle defaults to standalone, switches to cli with CLI h
   expect(ui.modeRadio("standalone")?.checked).toBe(true);
   expect(ui.pathInput()?.value).toBe("");
   expect(ui.findButton(enUS.aiAssistant.agentSource.clearPath)).toBeUndefined();
+});
+
+test("openCode shows install guidance and terminal login hint without an in-app login button", async () => {
+  const ui = await mountCard({
+    listAcpAdapters: () => [
+      { id: "antigravity", label: "Antigravity", state: "not_installed" },
+      { id: "openCode", label: "OpenCode", state: "not_installed" },
+    ],
+    probeAcpAdapter: async () => ({
+      id: "openCode",
+      label: "OpenCode",
+      state: "needs_login",
+      authMethods: [{ id: "opencode-login", name: "Login with opencode" }],
+    }),
+  });
+
+  await act(async () => {
+    ui.container.querySelector('input[type="radio"][value="openCode"]')?.click();
+  });
+  expect(ui.container.querySelector('[role="status"]')?.textContent).toBe(enUS.aiAssistant.agentSource.openCodeNotFound);
+  expect(ui.container.textContent).toContain(enUS.aiAssistant.agentSource.openCodeMissingHint);
+  expect(ui.findButton(enUS.aiAssistant.agentSource.install)).toBeUndefined();
+
+  await act(async () => {
+    ui.findButton(enUS.aiAssistant.agentSource.probe).click();
+  });
+  expect(ui.container.querySelector('[role="status"]')?.textContent).toBe(enUS.aiAssistant.agentSource.openCodeCredentialsRequired);
+  expect(ui.container.textContent).toContain(enUS.aiAssistant.agentSource.openCodeLoginHint);
+  expect([...ui.container.querySelectorAll("button")].some((button) => button.textContent?.includes("opencode"))).toBe(false);
+});
+
+test("openCode renders no empty details block and never shows the generic login-unavailable message", async () => {
+  const ui = await mountCard({
+    listAcpAdapters: () => [
+      { id: "antigravity", label: "Antigravity", state: "not_installed" },
+      { id: "openCode", label: "OpenCode", state: "not_installed" },
+    ],
+    probeAcpAdapter: async () => ({ id: "openCode", label: "OpenCode", state: "needs_login", authMethods: [] }),
+  });
+
+  await act(async () => {
+    ui.container.querySelector('input[type="radio"][value="openCode"]')?.click();
+  });
+  await act(async () => {
+    ui.findButton(enUS.aiAssistant.agentSource.probe).click();
+  });
+  // needs_login without auth methods keeps the terminal hint and drops the
+  // generic login-unavailable message.
+  expect(ui.container.textContent).toContain(enUS.aiAssistant.agentSource.openCodeLoginHint);
+  expect(ui.container.textContent).not.toContain(enUS.aiAssistant.agentSource.loginUnavailable);
+
+  // available without auth methods renders no empty details container.
+  const availableUi = await mountCard({
+    listAcpAdapters: () => [
+      { id: "antigravity", label: "Antigravity", state: "not_installed" },
+      { id: "openCode", label: "OpenCode", state: "available", authMethods: [] },
+    ],
+  });
+  await act(async () => {
+    availableUi.container.querySelector('input[type="radio"][value="openCode"]')?.click();
+  });
+  expect(availableUi.container.querySelector('div[class="space-y-1.5 text-[11px] leading-4 text-slate-500"]')).toBeNull();
+  expect(availableUi.container.textContent).not.toContain(enUS.aiAssistant.agentSource.loginUnavailable);
+
+  // available with auth methods (signed in via "opencode login") must not
+  // render an empty details container either: every child excludes openCode.
+  const signedInUi = await mountCard({
+    listAcpAdapters: () => [
+      { id: "antigravity", label: "Antigravity", state: "not_installed" },
+      { id: "openCode", label: "OpenCode", state: "available", authMethods: [{ id: "opencode-login", name: "Login with opencode" }] },
+    ],
+  });
+  await act(async () => {
+    signedInUi.container.querySelector('input[type="radio"][value="openCode"]')?.click();
+  });
+  expect(signedInUi.container.querySelector('div[class="space-y-1.5 text-[11px] leading-4 text-slate-500"]')).toBeNull();
 });
 
 test("Antigravity mode/path changes invalidate shared sidebar React Query caches even when selector is unmounted", async () => {

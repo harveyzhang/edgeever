@@ -4,9 +4,11 @@ import type { createMobileEdgeEverClient } from "@edgeever/client/mobile";
 import type { LocalTiptapEditorRef } from "../components/LocalTiptapEditor";
 import {
   openMobileResource,
+  openMobileResourceWithApp,
   parseMobileResourceTargetJson,
   saveMobileResourceAs,
   type MobileResourceTarget,
+  type MobileResourceTransferHooks,
 } from "../lib/mobile-attachments";
 import { loadProtectedResourceDataUrl, type ProtectedResourceLoadFailure } from "../lib/mobile-protected-resources";
 import { safeDomCall } from "../lib/safe-dom-call";
@@ -50,14 +52,19 @@ export const useMobileEditorResourceActions = ({
     });
   }, [baseUrl, client, onLoadFailure, resourceCacheRef, sessionBaseUrl, token]);
 
-  const downloadResource = useCallback(async (target: MobileResourceTarget) => {
+  const downloadResource = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.resources.attachmentUnavailable);
-    await openMobileResource(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token });
+    await openMobileResource(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token }, hooks);
   }, [baseUrl, client, sessionBaseUrl, resolvedLocale, token]);
 
-  const saveResourceAs = useCallback(async (target: MobileResourceTarget) => {
+  const openResourceWithApp = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
+    if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.resources.attachmentUnavailable);
+    await openMobileResourceWithApp(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token }, hooks);
+  }, [baseUrl, client, sessionBaseUrl, resolvedLocale, token]);
+
+  const saveResourceAs = useCallback(async (target: MobileResourceTarget, hooks?: MobileResourceTransferHooks) => {
     if (!client) throw new Error(getMobileCatalog(resolvedLocale).mobile.common.resourceUnavailable);
-    const result = await saveMobileResourceAs(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token });
+    const result = await saveMobileResourceAs(client, target, { baseUrl: sessionBaseUrl ?? baseUrl, token }, hooks);
     if (result.kind === "saf") {
       Alert.alert(
         getMobileCatalog(resolvedLocale).mobile.common.downloaded,
@@ -90,5 +97,5 @@ export const useMobileEditorResourceActions = ({
     if (target) onSelect(target);
   }, [onSelect]);
 
-  return { deleteResource, downloadResource, loadEditorResource, renameResource, saveResourceAs, selectResource };
+  return { deleteResource, downloadResource, loadEditorResource, openResourceWithApp, renameResource, saveResourceAs, selectResource };
 };
