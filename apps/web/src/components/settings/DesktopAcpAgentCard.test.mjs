@@ -10,7 +10,7 @@ import { enUS, zhCN } from "@edgeever/shared/i18n";
 import { AI_SIDEBAR_ADAPTER_KEY, AI_SIDEBAR_ADAPTER_PATH_KEY, AI_SIDEBAR_SOURCE_KEY } from "@/lib/desktop-acp";
 import { DesktopAcpAgentCard } from "./DesktopAcpAgentCard.tsx";
 
-const globals = ["window", "document", "localStorage", "Event", "Node", "HTMLElement", "IS_REACT_ACT_ENVIRONMENT", "edgeeverDesktop", "setInterval", "clearInterval"];
+const globals = ["window", "document", "localStorage", "Event", "Node", "HTMLElement", "IS_REACT_ACT_ENVIRONMENT"];
 const originals = new Map(globals.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 let root;
 
