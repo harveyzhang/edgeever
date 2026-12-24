@@ -1,49 +1,67 @@
 {
-  "version": "2.71.0",
+  "version": "2.74.0",
   "changes": {
     "en-US": [
-      "Add default notebook setting for new structured table row notes so clicking a row title creates the linked note directly in the chosen notebook (requires database migration 0124). Thanks to @sivdead (#1167).",
-      "Add client-local PDF text extraction and audio attachment reading/transcription to the built-in AI assistant, and support audio attachment reading in MCP.",
-      "Fix desktop file association creating duplicate notes when reopening the same local Markdown file, reusing the existing note and prompting when the file has changed.",
-      "Add custom plugin sidebar views and an activity bar to the plugin system so plugins can provide dedicated panels in the workspace sidebar.",
-      "Add a read-only desktop AI agent session scanning API (context.agentSessions) so authorized plugins can safely inspect local coding assistant sessions.",
-      "List EdgeEver AI Memory (v0.2.0) in the official plugin marketplace to scan local AI coding sessions and maintain User Profile and Long-Term Memory notes.",
-      "Save exported note images and downloaded attachments directly to Download/EdgeEver via MediaStore on Android.",
-      "Fix mid-word English line wrapping on the poster canvas and adjust demo poster text layout and template previews to prevent overlap."
+      "Render thumbnail preview cards for video attachments on Android and iOS with native playback.",
+      "Clip full X Articles from the existing Save post to EdgeEver context menu in Web Clipper, preserving titles, covers, inline images, tables, and code blocks. Thanks to @sivdead (#1212).",
+      "Fix an iOS structured table layout issue where wide tables clipped the note detail page and prevented horizontal scrolling.",
+      "Keep blank lines consistent across Markdown round-trips and mobile sync.",
+      "Skip activating desktop-only plugins on Web instead of reporting a recovery error, showing a desktop-only notice.",
+      "Automatically refresh stale cached plugin manifests after host schema upgrades.",
+      "Update EdgeEver AI Memory in the official plugin marketplace to v0.2.3.",
+      "Add a public content disclaimer and abuse report footer to shared notes and notebook sites, along with a policy notice in share dialogs.",
+      "Add AGPL-3.0 open-source license and legal notice sections across all client apps.",
+      "Add default-on zero-PII anonymous daily version and install telemetry (never collecting IPs, accounts, domains, or note content), while keeping self-hosted servers zero-outbound.",
+      "Refine note import entry copy and update the Yuque import source to its official logo.",
+      "Remove extra safe-margin padding from Web, website, and browser extension icons."
     ],
     "zh-CN": [
-      "多维表格支持为新行笔记设置默认笔记本，点击行标题创建独立笔记时将自动保存到指定笔记本（需先应用数据库迁移 0124）。感谢 @sivdead（#1167）。",
-      "内置 AI 助手新增客户端本地 PDF 文本提取与音频附件读取/转写能力，MCP 新增音频附件读取支持。",
-      "修复桌面端通过文件关联重复打开同一个本地 Markdown 文档时会反复创建重复笔记的问题，改为复用已有笔记并在文件内容变化时提示确认。",
-      "插件系统新增自定义侧边栏视图与活动栏切换能力，支持插件在工作区左侧提供独立的交互面板。",
-      "桌面端插件 API 新增只读的本机 AI Agent 会话扫描能力（context.agentSessions），供授权插件安全读取常见编程助手的历史会话。",
-      "官方插件市场上架「EdgeEver AI 记忆（v0.2.0）」插件，支持定时扫描本机 AI 编程助手会话并维护用户画像与长期记忆笔记。",
-      "Android 端导出笔记图片与下载附件现支持通过系统 MediaStore 直接保存到 Download/EdgeEver 目录。",
-      "修复海报画布中英文单词在词中被截断换行的问题，并优化示例海报与模板预览的文字排布避免重叠。"
+      "Android 与 iOS 端支持为视频附件渲染带缩略图的视频预览卡片，点击即可使用原生播放器播放。",
+      "浏览器剪藏扩展支持通过「保存推文到 EdgeEver」右键菜单完整剪藏 X 长文章，保留标题、封面、插图、表格与代码块。感谢 @sivdead（#1212）。",
+      "修复 iOS 端多维表格列宽总和超出屏幕宽度时，笔记详情页被撑宽裁切且无法横向滚动的问题。",
+      "修复各端编辑器在 Markdown 往返转换与移动端同步时，空行反复增删的问题。",
+      "修复网页版加载仅桌面端可用的插件时误报恢复失败的问题，改为跳过激活并提示「仅桌面版可用」。",
+      "修复宿主扩展清单结构升级后，已安装插件的旧缓存清单未及时刷新的问题。",
+      "官方插件市场中的「EdgeEver AI 记忆」插件更新至 v0.2.3。",
+      "公开分享的笔记与笔记本页面新增免责声明与违规内容举报页脚，并在分享弹窗中补充公开内容政策提示。",
+      "全端客户端新增 AGPL-3.0 开源许可与法律声明入口。",
+      "新增默认开启的零 PII 匿名日活与版本分布统计（不采集 IP、账号、域名或笔记内容），自托管服务端保持零外联并由客户端匿名汇总运行环境分类。",
+      "优化笔记导入入口文案，并更换为语雀官方图标。",
+      "移除网页版、官网与浏览器扩展图标中多余的安全留白，使应用图标显示更饱满。"
     ],
     "ja": [
-      "構造化テーブルで行ノートを新規作成する際のデフォルトノートブック設定に対応しました（データベース移行 0124 が必要です）。@sivdead さんに感謝します（#1167）。",
-      "内蔵 AI アシスタントにクライアント側での PDF テキスト抽出および音声添付ファイルの読み取り・文字起こし機能を追加し、MCP でも音声添付ファイルの読み取りに対応しました。",
-      "デスクトップのファイル関連付けから同じローカル Markdown ファイルを再度開いた際にノートが重複作成される問題を修正し、既存ノートを再利用してファイル変更時に確認ダイアログを表示するようにしました。",
-      "プラグインシステムにカスタムサイドバービューとアクティビティバーを追加し、プラグインがワークスペースのサイドバーに専用パネルを提供できるようにしました。",
-      "デスクトップ版プラグイン API に読み取り専用のローカル AI エージェントセッションスキャン機能（context.agentSessions）を追加しました。",
-      "公式プラグインマーケットプレイスに「EdgeEver AI Memory（v0.2.0）」を追加し、ローカル AI セッションからユーザープロフィールと長期記憶ノートを維持できるようにしました。",
-      "Android でエクスポートしたノート画像や添付ファイルを MediaStore 経由で Download/EdgeEver フォルダへ直接保存できるようになりました。",
-      "ポスターキャンバスで英単語が途中で改行される不具合を修正し、デモポスターおよびテンプレートプレビューの文字重なりを解消しました。"
+      "モバイルアプリで動画添付ファイルのサムネイル付きプレビューカード表示とネイティブ再生に対応しました。",
+      "Web Clipperの「Save post to EdgeEver」メニューからX長文記事の全文（タイトル、カバー、画像、表、コードブロック）をクリップできるようになりました。@sivdead（#1212）に感謝します。",
+      "iOSの多次元テーブルで列幅の合計が画面幅を超える場合に、ノート詳細画面がはみ出して横スクロールできなくなる不具合を修正しました。",
+      "Markdown変換やモバイル同期のたびに空行が増減する不具合を修正しました。",
+      "Web版でデスクトップ専用プラグインの読み込み時にエラーとせず、有効化をスキップしてデスクトップ専用である旨を表示するようにしました。",
+      "ホストのスキーマ更新後に古いプラグインマニフェストキャッシュを自動修復するようにしました。",
+      "公式プラグインマーケットプレイスの「EdgeEver AI Memory」をv0.2.3に更新しました。",
+      "公開共有ノートおよびノートブックサイトに免責事項と違反報告フッターを追加し、共有ダイアログにポリシー案内を表示するようにしました。",
+      "全クライアントにAGPL-3.0オープンソースライセンスと法的表記を追加しました。",
+      "IP・アカウント・ドメイン・ノート内容を一切収集しないゼロPIIの匿名利用統計を追加しました（セルフホストサーバーは外部送信を行いません）。",
+      "ノートインポート画面の文言を改善し、Yuqueの公式ロゴに更新しました。",
+      "Web版・公式サイト・ブラウザ拡張機能のアイコンから不要な余白を取り除きました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Support default notebook settings for structured table row notes and sync updated shared models and localizations.",
-      "Sync built-in AI assistant PDF/audio attachment capabilities and poster text layout improvements across shared packages."
+      "Render thumbnail preview cards for video attachments with native video playback.",
+      "Fix a structured table layout issue where wide tables clipped the note detail page and prevented horizontal scrolling.",
+      "Keep blank lines consistent across Markdown round-trips and sync.",
+      "Add AGPL-3.0 open-source license and legal notices in Settings, along with zero-PII anonymous version telemetry."
     ],
     "zh-CN": [
-      "同步支持多维表格新行笔记默认笔记本相关数据结构，并更新共享模块与多语言文案。",
-      "同步内置 AI 助手附件读取能力及海报排版相关的共享模块更新与稳定性改进。"
+      "支持为视频附件渲染带缩略图的视频预览卡片，点击即可使用原生播放器播放。",
+      "修复多维表格列宽总和超出屏幕宽度时，笔记详情页被撑宽裁切且无法横向滚动的问题。",
+      "修复 Markdown 往返转换与同步时，空行反复增删的问题。",
+      "设置页新增 AGPL-3.0 开源许可与法律声明入口，并加入不采集个人数据的零 PII 匿名版本统计。"
     ],
     "ja": [
-      "構造化テーブルの行ノート用デフォルトノートブック設定に対応するデータモデルおよび多言語文言を更新しました。",
-      "内蔵 AI アシスタントの添付ファイル読み取り機能およびポスター描画に関する共有パッケージの更新と安定性改善を反映しました。"
+      "動画添付ファイルのサムネイル付きプレビューカード表示とネイティブ再生に対応しました。",
+      "多次元テーブルで列幅の合計が画面幅を超える場合に、ノート詳細画面がはみ出して横スクロールできなくなる不具合を修正しました。",
+      "Markdown変換や同期のたびに空行が増減する不具合を修正しました。",
+      "設定にAGPL-3.0オープンソースライセンスと法的表記を追加し、個人情報を収集しないゼロPIIの匿名バージョン統計を導入しました。"
     ]
   }
 }

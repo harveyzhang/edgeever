@@ -7,6 +7,12 @@ import { audit } from "./audit";
 import { hashPassword, randomToken, verifyPassword } from "./auth-crypto";
 import { parseByteRange, rangeNotSatisfiable } from "./byte-range";
 import { isDemoModeEnabled } from "./demo-mode";
+import {
+  buildPublicShareReportHref,
+  getPublicShareOrigin,
+  getPublicShareReportUrl,
+  isPublicSharingEnabled,
+} from "./instance-policy";
 import { createId, isoNow, parseJsonArray } from "./entity-utils";
 import { apiError, notFound } from "./http-errors";
 import { isMemoShareExpired, recordMemoShareView } from "./memo-share-access";
@@ -45,6 +51,7 @@ type ManagedMemoShareRow = MemoShareRow & {
 };
 type PublicMemoShareRow = {
   workspace_id: string;
+  slug?: string | null;
   memo_id: string;
   content_text: string;
   shared_table_revision?: number | null;
@@ -180,6 +187,9 @@ export const registerPublicShareRoutes = (
 
   app.use("/api/public/shares/*", async (c, next) => {
     if (checkDemoMode(c.env)) return notFound(c, "Shared note not found");
+    if (!isPublicSharingEnabled(c.env)) {
+      return apiError(c, "public_sharing_disabled", "Public sharing is disabled on this instance.", 403);
+    }
     await next();
   });
 
@@ -188,7 +198,7 @@ export const registerPublicShareRoutes = (
     if (!token) return notFound(c, "Shared note not found");
 
     const row = await c.env.storage.db.prepare(
-      `SELECT ms.workspace_id, m.id AS memo_id, m.title, mc.content_json, mc.content_markdown, mc.content_text, mc.shared_table_revision, m.tags_json, m.updated_at, ms.password_hash, ms.expires_at, ms.show_updated_at, ms.show_branding,
+      `SELECT ms.workspace_id, ms.slug, m.id AS memo_id, m.title, mc.content_json, mc.content_markdown, mc.content_text, mc.shared_table_revision, m.tags_json, m.updated_at, ms.password_hash, ms.expires_at, ms.show_updated_at, ms.show_branding,
               u.note_body_font, u.note_prose_font_size, u.note_prose_line_height, u.note_prose_palette,
               u.note_prose_custom_css, u.note_prose_custom_colors, u.note_prose_code_collapse_style,
               u.note_prose_code_collapse_min_lines
@@ -225,6 +235,13 @@ export const registerPublicShareRoutes = (
       }
     }
 
+    const reportBaseUrl = getPublicShareReportUrl(c.env);
+    const shareOrigin = getPublicShareOrigin(c.env) ?? new URL(c.req.url).origin;
+    const canonicalPageUrl = `${shareOrigin}/share/${encodeURIComponent(row.slug ?? token)}`;
+    const reportAbuseUrl = reportBaseUrl
+      ? buildPublicShareReportHref(reportBaseUrl, canonicalPageUrl)
+      : null;
+
     const share: PublicMemoShare = {
       title: row.title,
       contentJson,
@@ -236,6 +253,7 @@ export const registerPublicShareRoutes = (
       prose: publicNoteProseFromAccount(presentAccountNoteProse(row)),
       showUpdatedAt: row.show_updated_at !== 0,
       showBranding: row.show_branding !== 0,
+      ...(reportAbuseUrl ? { reportAbuseUrl } : {}),
     };
     // Hono answers HEAD through this GET handler; a probe is not a view.
     if (c.req.method === "GET") await recordMemoShareView(c.env.storage.db, token);
@@ -435,6 +453,9 @@ export const registerMemoShareRoutes = (
     if (checkDemoMode(c.env)) {
       return apiError(c, "demo_mode_restricted", "Public sharing is disabled in demo mode.", 403);
     }
+    if (!isPublicSharingEnabled(c.env)) {
+      return apiError(c, "public_sharing_disabled", "Public sharing is disabled on this instance.", 403);
+    }
 
     c.header("Cache-Control", "private, no-store");
     const memoId = c.req.param("id");
@@ -472,6 +493,9 @@ export const registerMemoShareRoutes = (
     if (denied) return denied;
     if (checkDemoMode(c.env)) {
       return apiError(c, "demo_mode_restricted", "Public sharing is disabled in demo mode.", 403);
+    }
+    if (!isPublicSharingEnabled(c.env)) {
+      return apiError(c, "public_sharing_disabled", "Public sharing is disabled on this instance.", 403);
     }
 
     c.header("Cache-Control", "private, no-store");

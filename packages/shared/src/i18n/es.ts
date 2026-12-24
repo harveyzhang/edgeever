@@ -1535,9 +1535,18 @@ export const es = {
     "sourcePlaceholder": "https://github.com/owner/edgeever-plugin",
     "install": "Instalar",
     restoreFailed: "No se pudieron restaurar algunos complementos o temas. Revisa los errores e inténtalo de nuevo.",
+    "platform": {
+      "desktopOnly": "Solo en escritorio",
+      "unsupported": "No disponible en esta plataforma",
+    },
     "installing": "Instalando…",
     "empty": "Este espacio de trabajo aún no tiene plugins ni temas instalados.",
-    "syncDescription": "La lista de instalación sigue a este espacio de trabajo en la web y en escritorio. Los ajustes y secretos se mantienen en este dispositivo.",
+    "syncDescription": "La lista de plugins instalados se sincroniza entre dispositivos. La IA de los plugins sigue el modo de agente actual (agente integrado o local).",
+    "aiMode": {
+      "builtin": "La IA del plugin sigue el modo de agente actual: Agente integrado.",
+      "local": "La IA del plugin sigue el modo de agente actual: Agente local (ACP) · {{agent}}.",
+      "configure": "Cambiar",
+    },
     "permissions": {
       "publicNetwork": "Leer contenido de cualquier sitio web público"
     },
@@ -1577,6 +1586,40 @@ export const es = {
       "author": "Autor",
       "category": "Categoría",
       "networkHosts": "Sitios web declarados (metadatos heredados)"
+    },
+    "progress": {
+      "regionLabel": "Progreso de tareas de plugins",
+      "running": "Ejecutando {{plugin}}…",
+      "succeeded": "Completado",
+      "failed": "Error en la ejecución",
+      "cancelling": "Cancelando…",
+      "cancelled": "Cancelado"
+    },
+    "logs": {
+      "title": "Registros",
+      "description": "Registra la activación del plugin, ejecución de comandos, pasos de progreso y detalles completos de errores (guardados localmente, hasta las últimas 300 entradas).",
+      "viewLogs": "Ver registros",
+      "filterLabel": "Filtrar registros por nivel",
+      "filterAll": "Todos",
+      "copyAll": "Copiar todo",
+      "copyEntry": "Copiar",
+      "copied": "Copiado",
+      "clear": "Limpiar",
+      "showDetails": "Mostrar detalles",
+      "hideDetails": "Ocultar detalles",
+      "detailData": "Datos adicionales",
+      "empty": "Todavía no hay registros. Aparecerán cuando el plugin ejecute comandos o escriba registros.",
+      "emptyFiltered": "No hay registros para el nivel seleccionado.",
+      "levels": {
+        "error": "Error",
+        "warn": "Aviso",
+        "info": "Info",
+        "debug": "Depuración"
+      },
+      "source": {
+        "host": "Anfitrión",
+        "plugin": "Plugin"
+      }
     },
     "updates": {
       "check": "Buscar actualizaciones",
@@ -2191,6 +2234,8 @@ export const es = {
       "localLoginRequired": "Este agente local requiere iniciar sesión. Inicia sesión en Ajustes → Modelos y agentes, luego inténtalo de nuevo.",
       "workbuddyLoginRequired": "WorkBuddy ACP no pudo usar una sesión guardada. Elige un método de inicio de sesión ACP en Ajustes → Modelos y agentes, luego inténtalo de nuevo.",
       "agentRefused": "El agente local rechazó esta solicitud. Comprueba su estado de inicio de sesión o la configuración del modelo, luego inténtalo de nuevo.",
+      "localConnectionTimeout": "Se agotó el tiempo de espera al conectar con el agente local. Comprueba su estado, la red o el proxy, o cambia al asistente integrado e inténtalo de nuevo.",
+      "localConnectionFailed": "No se pudo conectar con el agente local. Comprueba su estado en Ajustes → Modelos y agentes, o cambia al asistente integrado e inténtalo de nuevo.",
       "unavailable": "Inicia sesión en una cuenta personal para enviar mensajes. El modo de demostración y las sesiones desconectadas no pueden usar el asistente integrado.",
       "proposalConfirm": "Aplicar a la nota",
       "proposalReject": "No aplicar",
@@ -3667,6 +3712,9 @@ export const es = {
     "showBranding": "Mostrar distintivo de EdgeEver",
     "publishedWith": "Impulsado por EdgeEver",
     "independentHostingNotice": "El contenido es alojado de forma independiente por este sitio",
+    "userContentDisclaimer": "Contenido publicado por el usuario, no respaldado por EdgeEver",
+    "reportAbuse": "Denunciar abuso",
+    "publicContentPolicyNotice": "Cualquier persona con el enlace puede ver este contenido. No publiques material ilegal, explícito, fraudulento o que infrinja derechos; los enlaces que incumplan pueden retirarse de inmediato.",
     "demoDisabled": "El uso compartido público está desactivado en el entorno de demostración.",
     "readOnly": "Compartido de solo lectura",
     "wideContent": "Contenido ancho",
@@ -4561,5 +4609,14 @@ export const es = {
       "diagramReadOnly": "Diagrama de solo lectura",
       "diagramReadOnlyHint": "La edición visual de diagramas está disponible actualmente en Web y escritorio."
     }
+  },
+  "legal": {
+    "title": "Licencia de código abierto y aviso legal",
+    "summary": "Este software se distribuye bajo la licencia GNU Affero General Public License v3.0 (AGPL-3.0) SIN NINGUNA GARANTÍA. Puede usarlo, modificarlo y redistribuirlo conforme a los términos de la AGPL-3.0.",
+    "networkSourceOffer": "Según la sección 13 de la AGPL-3.0, quien opere una versión modificada a través de una red debe ofrecer a los usuarios el código fuente completo correspondiente sin coste.",
+    "viewLicense": "Ver licencia AGPL-3.0",
+    "sourceCode": "Código fuente",
+    "trademarkPolicy": "Política de marcas",
+    "noWarrantyShort": "AGPL-3.0 · Sin garantía"
   }
 } as const;
