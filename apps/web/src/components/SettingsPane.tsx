@@ -329,11 +329,11 @@ export const SettingsPane = ({
         return (
           <SettingsGroup>
             {import.meta.env.DEV && (
-              <div className="flex items-center justify-between rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+              <div className="flex items-center justify-between rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700">
                 <span>Dev 预览模式：{devShowWebExport ? "当前为 Web 端原生导出卡片" : "当前为桌面端备份与恢复预览"}</span>
                 <button
                   type="button"
-                  className="font-medium underline hover:text-amber-900 dark:hover:text-amber-100"
+                  className="font-medium underline hover:text-amber-900"
                   onClick={() => setDevShowWebExport((prev) => !prev)}
                 >
                   {devShowWebExport ? "切换到桌面端预览" : "切换到 Web 原生导出"}
@@ -371,7 +371,7 @@ export const SettingsPane = ({
       case "mcp":
         return (
           <SettingsGroup>
-            <McpConfigCard />
+            <McpConfigCard cloud={cloud} readOnly={authSession?.readOnly === true} />
           </SettingsGroup>
         );
       case "connectors":
@@ -433,7 +433,7 @@ export const SettingsPane = ({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-x-hidden bg-workspace-canvas">
-      <header className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-end justify-between border-b border-slate-200 bg-card px-4 pb-3 pt-[env(safe-area-inset-top)] lg:h-16 lg:items-center lg:px-6 lg:pb-0 lg:pt-0">
+      <header data-mac-window-header="page" className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-end justify-between border-b border-slate-200 bg-card px-4 pb-3 pt-[env(safe-area-inset-top)] lg:h-16 lg:items-center lg:px-6 lg:pb-0 lg:pt-0">
         <div className="flex min-w-0 items-center gap-3">
           <Button
             size="icon"

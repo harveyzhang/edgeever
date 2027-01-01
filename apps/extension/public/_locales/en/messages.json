@@ -32,6 +32,9 @@
   "readingAndSaving": {
     "message": "Reading and saving the webpage…"
   },
+  "readingAndCopying": {
+    "message": "Reading and copying Markdown…"
+  },
   "completePluginConfiguration": {
     "message": "Please complete the extension setup"
   },
@@ -836,6 +839,15 @@
   "regionReselect": {
     "message": "Reselect"
   },
+  "regionCopyMarkdown": {
+    "message": "Copy Markdown"
+  },
+  "regionMarkdownCopied": {
+    "message": "Copied Markdown."
+  },
+  "regionCopyFailed": {
+    "message": "Copy failed. Check the browser clipboard permission."
+  },
   "regionSave": {
     "message": "Save to EdgeEver"
   },
@@ -892,49 +904,37 @@
   "clipEditorFailed": {
     "message": "Could not open the clip editor."
   },
-  "quickSignInTitle": {
-    "message": "Quick sign-in"
+  "connectionTitle": {
+    "message": "Connection"
   },
-  "quickSignInDescription": {
-    "message": "Sign in to automatically fill your workspace URL and token."
+  "useSelfHosted": {
+    "message": "Self-hosted"
   },
-  "continueWithGoogle": {
-    "message": "Continue with Google"
+  "getApiToken": {
+    "message": "Get API token"
   },
-  "continueWithApple": {
-    "message": "Continue with Apple"
+  "disconnectInstance": {
+    "message": "Disconnect"
   },
-  "continueWithGitHub": {
-    "message": "Continue with GitHub"
+  "instanceDisconnected": {
+    "message": "Disconnected from instance."
   },
-  "orSelfHosted": {
-    "message": "or configure a self-hosted instance manually"
+  "preferencesTitle": {
+    "message": "Clipping preferences"
   },
-  "quickSignInFailed": {
-    "message": "Sign-in did not complete. Please try again."
+  "openSettingsToConnect": {
+    "message": "Open settings to connect"
   },
-  "cloudConnected": {
-    "message": "Connected to EdgeEver Cloud"
-  },
-  "disconnectCloud": {
-    "message": "Sign out"
-  },
-  "cloudDisconnected": {
-    "message": "Signed out of EdgeEver Cloud."
-  },
-  "openSettingsToSignIn": {
-    "message": "Open settings to sign in"
-  },
-  "sessionExpiredSignInAgain": {
-    "message": "Session expired. Open settings to sign in again."
+  "authTokenInvalid": {
+    "message": "Authentication failed or API token is invalid. Open settings to update it."
   },
   "workspaceSuspendedError": {
-    "message": "Workspace is paused. Check your EdgeEver Cloud account status."
+    "message": "Workspace is paused. Check your EdgeEver account status."
   },
   "workspaceReadOnlyError": {
     "message": "Workspace is in read-only mode. New clips cannot be saved right now."
   },
   "storageQuotaExceededError": {
-    "message": "Cloud storage quota reached. Free up space or upgrade your plan."
+    "message": "Storage quota reached. Free up space or upgrade your plan."
   }
 }

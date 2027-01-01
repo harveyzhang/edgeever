@@ -10,6 +10,7 @@ import { withEnvironmentTitlePrefix } from "./lib/environment-title";
 import { initializeTheme, ThemeProvider } from "./components/ThemeProvider";
 import { installPhoneImageFillStyle } from "@edgeever/shared/image-display";
 import { installDesktopClipboardBridge } from "./lib/clipboard";
+import { installMacTitleBarSync } from "./lib/mac-titlebar";
 import { applyEditorBodyFontPreference } from "./lib/editor-body-font";
 import { installEditorBodyFontFaces } from "./lib/editor-body-font-faces";
 import { applyUiFontPreference } from "./lib/ui-font";
@@ -21,6 +22,7 @@ import "./styles/editor-body-fonts.css";
 
 installPhoneImageFillStyle();
 installDesktopClipboardBridge();
+installMacTitleBarSync();
 
 const DEVELOPMENT_PWA_RELOAD_KEY = "edgeever.dev-pwa-reset";
 const isDesktopRenderer = __EDGEEVER_DESKTOP_BUILD__ || window.edgeeverDesktop?.isAvailable === true;
@@ -122,6 +124,7 @@ const mountApp = (queryClient: QueryClient) => {
 };
 
 const bootstrap = async () => {
+  initializeTheme();
   const generation = beginAppBootstrap();
   const queryClient = new QueryClient({
     defaultOptions: {

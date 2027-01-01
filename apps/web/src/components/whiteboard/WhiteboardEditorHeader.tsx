@@ -108,7 +108,7 @@ export function WhiteboardEditorHeader({
   const { t } = useTranslation();
 
   return (
-    <header className="shrink-0 border-b border-slate-200 bg-card">
+    <header data-mac-window-header="pane" className="shrink-0 border-b border-slate-200 bg-card">
       <div className={MEMO_EDITOR_TOP_ROW_CLASS_NAME}>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 px-4 sm:flex-nowrap">
           <MemoEditorTopRowLeading
@@ -272,7 +272,7 @@ export function WhiteboardEditorHeader({
       </div>
 
       {(error || conflictMemo || !initialDoc) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-amber-50/70 px-4 py-1.5 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-amber-50/70 px-4 py-1.5 text-xs text-amber-900">
           <span>
             {error ?? (conflictMemo ? t("whiteboard.conflict") : t("whiteboard.loadError"))}
           </span>

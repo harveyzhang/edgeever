@@ -15,6 +15,7 @@ import {
   parseDiagramDocument,
   parseInfographicDocument,
   parseTableDocument,
+  parseWhiteboardDocument,
   posterFallbackMarkdown,
   serializeDiagramDocument,
   serializeInfographicDocument,
@@ -32,20 +33,26 @@ import {
 } from "@edgeever/shared";
 import { api, ApiRequestError } from "@/lib/api";
 import {
-  getNotebookDropSortOrder,
+  planNotebookMoveUpdates,
   type AppNoticeDialogState,
   type MemoDeleteConfirmation,
   type MemoFilterMode,
   type MemoView,
   type MobileBottomNavItem,
   type NotebookDropPosition,
+  type NotebookMoveUpdate,
   type NotebookNameDialogState,
+  type NotebookSortMode,
   type Pane,
 } from "@/lib/app-helpers";
 import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { putLocalMemo, putLocalNotebook } from "@/lib/local-mirror";
 import { updateMemoSummaryInLists } from "@/lib/memo-list-cache";
-import { openStandaloneMobileEditor, requiresRemoteMemoForStandaloneMobileEditor } from "@/lib/mobile-editor";
+import {
+  openStandaloneMobileEditor,
+  requiresRemoteMemoForStandaloneMobileEditor,
+  shouldUseStandaloneMobileEditor,
+} from "@/lib/mobile-editor";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { notifyRepositoryMutation } from "@/lib/repository-events";
 import { cacheMemoDetail, memoToSummary } from "@/lib/workspace-memo-cache";
@@ -179,6 +186,35 @@ export function useWorkspaceMutations({
     },
   });
 
+  const moveNotebooksMutation = useMutation({
+    networkMode: "always",
+    mutationFn: async (updates: readonly NotebookMoveUpdate[]) => {
+      for (const update of updates) {
+        await repository.updateNotebook(update.notebookId, update.payload);
+      }
+    },
+    onMutate: async (updates) => {
+      await queryClient.cancelQueries({ queryKey: ["notebooks"] });
+      const previous = queryClient.getQueryData<{ notebooks: Notebook[] }>(["notebooks"]);
+      const updateById = new Map(updates.map((update) => [update.notebookId, update.payload]));
+      queryClient.setQueryData<{ notebooks: Notebook[] }>(["notebooks"], (current) => current && ({
+        notebooks: current.notebooks.map((book) => {
+          const patch = updateById.get(book.id);
+          return patch ? { ...book, ...patch } : book;
+        }),
+      }));
+      return { previous };
+    },
+    onError: (_error, _updates, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(["notebooks"], context.previous);
+      }
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["notebooks"] });
+    },
+  });
+
   const deleteNotebookMutation = useMutation({
     networkMode: "always",
     mutationFn: async (notebookId: string) => {
@@ -226,14 +262,17 @@ export function useWorkspaceMutations({
     clearMemoSelection,
   });
 
+  const isStructuredNoteMarkdown = (contentMarkdown: string) => Boolean(
+    parseDiagramDocument(contentMarkdown)
+    || parseTableDocument(contentMarkdown)
+    || parseInfographicDocument(contentMarkdown)
+    || parseWhiteboardDocument(contentMarkdown)
+    || hasPosterDocumentMarker(contentMarkdown),
+  );
+
   const revealCreatedMemo = (memo: MemoDetail) => {
     const targetNotebookId = memo.notebookId;
-    const isStructuredNote = Boolean(
-      parseDiagramDocument(memo.contentMarkdown)
-      || parseTableDocument(memo.contentMarkdown)
-      || parseInfographicDocument(memo.contentMarkdown)
-      || hasPosterDocumentMarker(memo.contentMarkdown),
-    );
+    const isStructuredNote = isStructuredNoteMarkdown(memo.contentMarkdown);
 
     setMemoView("notebook");
     setSearch("");
@@ -263,7 +302,12 @@ export function useWorkspaceMutations({
     setSelectedMemoId(memo.id);
     setActivePane("editor");
 
-    if (!isDesktopViewport() && !isStructuredNote) {
+    if (
+      shouldUseStandaloneMobileEditor({
+        mobileViewport: !isDesktopViewport(),
+        desktopRuntime: Boolean(window.edgeeverDesktop?.isAvailable),
+      }) && !isStructuredNote
+    ) {
       openStandaloneMobileEditor(memo.id);
     }
   };
@@ -349,12 +393,20 @@ export function useWorkspaceMutations({
         queryClient.invalidateQueries({ queryKey: ["memos"] }),
         queryClient.invalidateQueries({ queryKey: ["notebooks"] }),
       ]);
+      const isStructuredNote = isStructuredNoteMarkdown(data.memo.contentMarkdown);
       markUserUrlNavigation();
       setRightView("editor");
-      setCreatedMemoEditId(data.memo.id);
+      setCreatedMemoEditId(isStructuredNote ? null : data.memo.id);
       setSelectedMemoId(data.memo.id);
       setActivePane("editor");
-      if (!isDesktopViewport()) openStandaloneMobileEditor(data.memo.id);
+      if (
+        shouldUseStandaloneMobileEditor({
+          mobileViewport: !isDesktopViewport(),
+          desktopRuntime: Boolean(window.edgeeverDesktop?.isAvailable),
+        }) && !isStructuredNote
+      ) {
+        openStandaloneMobileEditor(data.memo.id);
+      }
     },
   });
 
@@ -705,23 +757,20 @@ export function useWorkspaceMutations({
     notebookId: string,
     targetNotebookId: string,
     position: NotebookDropPosition,
+    options?: { fromSortMode?: NotebookSortMode },
   ) => {
-    if (notebookId === targetNotebookId) {
-      return;
-    }
-
-    const target = notebooks.find((notebook) => notebook.id === targetNotebookId);
-    if (!target) {
-      return;
-    }
-
-    updateNotebookMutation.mutate({
+    const updates = planNotebookMoveUpdates(
+      notebooks,
       notebookId,
-      payload: {
-        parentId: position === "inside" ? target.id : target.parentId,
-        sortOrder: position === "inside" ? Date.now() : getNotebookDropSortOrder(notebooks, target, position),
-      },
-    });
+      targetNotebookId,
+      position,
+      options?.fromSortMode ?? "custom",
+    );
+    if (updates.length === 0) {
+      return;
+    }
+
+    moveNotebooksMutation.mutate(updates);
   };
 
   const handleDeleteMemoFromList = (memoId: string) => {

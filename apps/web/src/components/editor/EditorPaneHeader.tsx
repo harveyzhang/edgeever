@@ -376,7 +376,7 @@ export const EditorPaneHeader = ({
   const { t } = useTranslation();
 
   return (
-    <header className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
+    <header data-mac-window-header="pane" className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
       <div className={MEMO_EDITOR_TOP_ROW_CLASS_NAME}>
         <div
           className={cn(
@@ -479,7 +479,7 @@ export const EditorPaneHeader = ({
           </div>
         </div>
 
-        <div ref={setHeaderStatusCluster} className="absolute right-1 top-0 flex h-full shrink-0 items-center gap-1 sm:right-2">
+        <div ref={setHeaderStatusCluster} data-desktop-header-right="absolute" className="absolute right-1 top-0 flex h-full shrink-0 items-center gap-1 sm:right-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="hidden shrink-0 whitespace-nowrap text-xs tabular-nums text-slate-400 sm:inline">
               {t("editor.characterCount", { count: characterCount })}
@@ -865,14 +865,14 @@ export const EditorPaneHeader = ({
         />
       )}
       {readingStyleSaveError === memo.id && (
-        <p role="alert" className="px-4 py-2 text-xs text-rose-700 dark:text-rose-300">
+        <p role="alert" className="px-4 py-2 text-xs text-rose-700">
           {t("editor.readingStyleSaveFailed")}
         </p>
       )}
       {pastedBookmarkPrompt && pastedBookmarkPrompt.memoId === memo.id && !effectiveReadOnly && !useMarkdownSourceEditor && !useMobilePlainTextEditor ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-4 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-4 py-1.5 text-xs text-slate-700"
         >
           <span className="truncate">{t("bookmarkCard.pastePrompt")}</span>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -932,7 +932,7 @@ export const EditorPaneHeader = ({
               aria-label={t("editor.expandToolbar")}
               onMouseDown={(event) => event.preventDefault()}
               onClick={onToggleDesktopToolbarVisible}
-              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:bg-slate-100 focus-visible:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:bg-slate-100 focus-visible:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
             >
               <PanelTopOpen className="h-4 w-4" aria-hidden="true" />
             </button>

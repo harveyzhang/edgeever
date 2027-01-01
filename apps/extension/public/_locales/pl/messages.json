@@ -32,6 +32,9 @@
   "readingAndSaving": {
     "message": "Odczytywanie i zapisywanie strony…"
   },
+  "readingAndCopying": {
+    "message": "Odczytywanie i kopiowanie Markdown…"
+  },
   "completePluginConfiguration": {
     "message": "Dokończ konfigurację rozszerzenia"
   },
@@ -836,6 +839,15 @@
   "regionReselect": {
     "message": "Wybierz ponownie"
   },
+  "regionCopyMarkdown": {
+    "message": "Kopiuj Markdown"
+  },
+  "regionMarkdownCopied": {
+    "message": "Skopiowano Markdown."
+  },
+  "regionCopyFailed": {
+    "message": "Nie udało się skopiować. Sprawdź uprawnienie przeglądarki do schowka."
+  },
   "regionSave": {
     "message": "Zapisz w EdgeEver"
   },
@@ -892,49 +904,37 @@
   "clipEditorFailed": {
     "message": "Nie udało się otworzyć edytora."
   },
-  "quickSignInTitle": {
-    "message": "Szybkie logowanie"
+  "connectionTitle": {
+    "message": "Połączenie"
   },
-  "quickSignInDescription": {
-    "message": "Zaloguj się, aby automatycznie uzupełnić adres instancji i token."
+  "useSelfHosted": {
+    "message": "Self-hosted"
   },
-  "continueWithGoogle": {
-    "message": "Kontynuuj z Google"
+  "getApiToken": {
+    "message": "Pobierz token API"
   },
-  "continueWithApple": {
-    "message": "Kontynuuj z Apple"
+  "disconnectInstance": {
+    "message": "Rozłącz"
   },
-  "continueWithGitHub": {
-    "message": "Kontynuuj z GitHub"
+  "instanceDisconnected": {
+    "message": "Rozłączono z instancją."
   },
-  "orSelfHosted": {
-    "message": "lub skonfiguruj własną instancję ręcznie"
+  "preferencesTitle": {
+    "message": "Preferencje wycinania"
   },
-  "quickSignInFailed": {
-    "message": "Logowanie nie zostało ukończone. Spróbuj ponownie."
+  "openSettingsToConnect": {
+    "message": "Otwórz ustawienia, aby połączyć"
   },
-  "cloudConnected": {
-    "message": "Połączono z EdgeEver Cloud"
-  },
-  "disconnectCloud": {
-    "message": "Wyloguj się"
-  },
-  "cloudDisconnected": {
-    "message": "Wylogowano z EdgeEver Cloud."
-  },
-  "openSettingsToSignIn": {
-    "message": "Otwórz ustawienia, aby się zalogować"
-  },
-  "sessionExpiredSignInAgain": {
-    "message": "Sesja wygasła. Otwórz ustawienia i zaloguj się ponownie."
+  "authTokenInvalid": {
+    "message": "Uwierzytelnianie nie powiodło się lub token API jest nieprawidłowy. Sprawdź ustawienia."
   },
   "workspaceSuspendedError": {
-    "message": "Przestrzeń robocza jest wstrzymana. Sprawdź status konta EdgeEver Cloud."
+    "message": "Przestrzeń robocza jest wstrzymana. Sprawdź status konta EdgeEver."
   },
   "workspaceReadOnlyError": {
     "message": "Przestrzeń robocza działa w trybie tylko do odczytu. Nie można zapisać nowych wycinków."
   },
   "storageQuotaExceededError": {
-    "message": "Osiągnięto limit miejsca w chmurze. Zwolnij miejsce lub ulepsz plan."
+    "message": "Osiągnięto limit miejsca. Zwolnij miejsce lub ulepsz plan."
   }
 }
